@@ -23,6 +23,7 @@ The file `public/data/Pistes-cyclables-v2.geojson` is loaded at startup. Propert
 | -------- | ------------------------------------------------------------------------------------------------------ |
 | `ROUTE`  | Trail name, and grouping: features sharing the same value form a single trail (see below).             |
 | `TYPE`   | *Optional.* Type of bike path: `Piste cyclable` is drawn solid, any other type dashed, no type solid.  |
+| `ID`     | *Optional.* Segment id, used to point at segments in the routing diagnostics (browser console).       |
 
 `LONGUEUR` is not read: lengths are computed from the geometry. The solid types are listed in `config.data.solidTypes`.
 
@@ -40,15 +41,18 @@ The credit shown on the map is set in `config.data.attribution`.
 
 ```
 src/
-  config.ts             Title, data URL, properties, color palette
+  config.ts             Title, data URL, properties, color palette, routing settings
   main.ts               Entry point: loads the data and wires everything together
   data/trails.ts        Parses the GeoJSON → Trail / segment model, label lines
-  state/store.ts        Shared state (hovered trail, selected trail)
+  routing/network.ts    Routing graph, snapping a point to it, shortest route (A*), diagnostics
+  routing/planner.ts    Route actions (add, insert, move, remove waypoints): keeps the route in the store up to date
+  state/store.ts        Shared state (hovered trail, selected trail, route editing, waypoints and route)
   map/TrailMap.ts       Map: layers, hover, click, popup, fitting bounds
+  map/RouteOverlay.ts   Route mode on the map: toggle button, waypoint markers, route line
   map/basemaps.ts       Available basemaps
-  map/controls.ts       Custom controls (basemap picker, overview)
+  map/controls.ts       Custom controls (basemap picker, overview, toggle buttons)
   map/maplibreWorker.ts Hooks up the MapLibre worker with Vite
-  ui/Sidebar.ts         Legend, list, search, sort and trail details
+  ui/Sidebar.ts         Legend, list, search, sort, trail details and route panel
   ui/icons.ts           Icon registry (imports the SVG files below)
   assets/icons/*.svg    UI icons
   styles/main.css
@@ -70,9 +74,27 @@ Segments stay separate on the map, so that each one can be solid or dashed accor
 (`joinLines` in `data/trails.ts`, going straight on through junctions), because a line label is placed
 on each line separately and most segments are too short to hold the name.
 
+## Routing
+
+The **Itinéraire** button (map controls) toggles route editing. While editing, each click on the map adds a waypoint
+at the end of the route (the first one is the start); a marker can be dragged to move its waypoint, and dragging the route
+adds a waypoint to the leg dragged. The sidebar lists the waypoints, each with the distance from the previous one and a button
+to remove it, and shows the total distance, split by segment type. Each leg is routed separately.
+
+Pressing the button again (or **Terminer** in the sidebar, or Escape) stops editing but keeps the route: it stays on the map,
+locked, and clicks select trails again. **Modifier** resumes editing; the panel's close button removes the route.
+
+The routing graph (`routing/network.ts`) is built in memory from every segment of every trail:
+each distinct vertex is a node (so lines meeting on any shared vertex connect, not only at their ends)
+and each pair of consecutive vertices is an edge. Clicked points are snapped to the nearest point of a line,
+and the shortest route is found with A*.
+
+Small gaps in the data are bridged by **snapping**: a dead end closer than `config.routing.snapToleranceM`
+(1 m by default) to another line's vertex is connected to it. Set it to `0` to connect identical coordinates only,
+which exposes every gap. At startup, a summary is logged in the browser console: connected parts of the network
+(no route can go from one to another), bridged gaps and dead ends, with the segments' `ID`s.
+
 ## Planned features
 
 - **Elevation profile**: add a `raster-dem` source (terrain can be queried with `map.queryTerrainElevation`),
   or store the elevation directly in the coordinates (`[lng, lat, alt]`), then sample along the trail.
-- **Routing**: `@turf/nearest-point-on-line` can snap clicked points to the trails;
-  map clicks are all handled in `TrailMap#onClick`.

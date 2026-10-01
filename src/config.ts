@@ -17,10 +17,23 @@ export const config = {
      * A feature without it forms its own trail.
      */
     groupProperty: 'ROUTE',
+    /** Optional property identifying a segment in the source file (used in the console diagnostics). */
+    idProperty: 'ID',
     /** Optional property holding a segment's type of bike path. */
     typeProperty: 'TYPE',
     /** Types drawn with a solid line. Any other type is dashed; a segment without a type is solid. */
     solidTypes: ['Piste cyclable'],
+  },
+
+  routing: {
+    /**
+     * Distance (meters) under which a dead end is connected to another trail line.
+     * 0 = strict: only identical coordinates connect, which exposes every gap in the data
+     * (see the network summary in the browser console).
+     */
+    snapToleranceM: 1,
+    /** Color of the computed route. */
+    color: '#2563eb',
   },
 
   /** Colors assigned to trails, in file order. */

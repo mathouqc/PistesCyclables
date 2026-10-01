@@ -15,6 +15,8 @@ export interface SegmentProperties {
   name: string;
   color: string;
   lengthKm: number;
+  /** Id of the feature in the source file, if any (see `config.data.idProperty`). */
+  sourceId: string | number | null;
   /** Type of bike path, null when the data doesn't say (see `config.data.typeProperty`). */
   type: string | null;
   /** Drawn with a dashed line (see `isDashedType`). */
@@ -106,6 +108,8 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     const groupValue = props[config.data.groupProperty];
     const key = groupValue != null ? `group:${groupValue}` : `feature:${index}`;
     const type = String(props[config.data.typeProperty] ?? '').trim() || null;
+    const rawId = props[config.data.idProperty];
+    const sourceId = typeof rawId === 'string' || typeof rawId === 'number' ? rawId : null;
     if (type) types.add(type);
 
     let trail = trailByKey.get(key);
@@ -135,6 +139,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         name: trail.name,
         color: trail.color,
         lengthKm,
+        sourceId,
         type,
         dashed: isDashedType(type),
       },

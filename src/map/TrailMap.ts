@@ -30,6 +30,9 @@ const LAYER = {
   label: 'trails-label',
 } as const;
 
+/** Lowest trail layer: overlays meant to be drawn under the trails go before it. */
+export const TRAILS_BOTTOM_LAYER = LAYER.casing;
+
 /** Radius (px) around the pointer within which a trail counts as hit. */
 const HOVER_TOLERANCE = 5;
 const CLICK_TOLERANCE = 10;
@@ -100,6 +103,12 @@ export class TrailMap {
       if (state.selectedTrailId !== previous.selectedTrailId) {
         this.#applySelection(state.selectedTrailId);
         if (state.selectedTrailId !== this.#popupTrailId) this.#closePopup();
+      }
+      if (state.editingRoute !== previous.editingRoute) {
+        this.#updateCursor();
+        // A double click adds two waypoints: don't also zoom.
+        if (state.editingRoute) this.map.doubleClickZoom.disable();
+        else this.map.doubleClickZoom.enable();
       }
     });
 
@@ -270,7 +279,12 @@ export class TrailMap {
     if (!this.map.getSource(SOURCE)) return;
     this.#setTrailState(previous, { hover: false });
     this.#setTrailState(current, { hover: true });
-    this.map.getCanvas().style.cursor = current === null ? '' : 'pointer';
+    this.#updateCursor();
+  }
+
+  #updateCursor(): void {
+    const { editingRoute, hoveredTrailId } = this.store.state;
+    this.map.getCanvas().style.cursor = editingRoute ? 'crosshair' : hoveredTrailId === null ? '' : 'pointer';
   }
 
   #applySelection(selected: TrailId | null): void {
@@ -295,12 +309,15 @@ export class TrailMap {
     if (id !== null) this.map.setFeatureState({ source: SOURCE, id }, state);
   }
 
+  // While the route is edited, the map pointer belongs to `RouteOverlay`.
   #onMouseMove = (event: MapMouseEvent) => {
+    if (this.store.state.editingRoute) return;
     const [trail] = this.trailsAt(event.point, HOVER_TOLERANCE);
     this.store.set({ hoveredTrailId: trail?.id ?? null });
   };
 
   #onClick = (event: MapMouseEvent) => {
+    if (this.store.state.editingRoute) return;
     const trails = this.trailsAt(event.point, CLICK_TOLERANCE);
     if (trails.length === 0) {
       this.store.set({ selectedTrailId: null });

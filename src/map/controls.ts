@@ -6,19 +6,34 @@ import { icons } from '../ui/icons';
 /** Simple button styled like MapLibre's controls. */
 export class ButtonControl implements IControl {
   #container?: HTMLElement;
+  #button?: HTMLButtonElement;
+  #pressed: boolean | undefined;
 
-  constructor(private readonly options: { title: string; icon: string; onClick: () => void }) {}
+  /** `pressed` makes it a toggle button (updated with `setPressed`). */
+  constructor(private readonly options: { title: string; icon: string; onClick: () => void; pressed?: boolean }) {
+    this.#pressed = options.pressed;
+  }
 
   onAdd(): HTMLElement {
-    const button = h('button', { type: 'button', title: this.options.title, 'aria-label': this.options.title });
-    button.append(icon(this.options.icon));
-    button.addEventListener('click', this.options.onClick);
-    this.#container = h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, button);
+    this.#button = h('button', {
+      type: 'button',
+      title: this.options.title,
+      'aria-label': this.options.title,
+      'aria-pressed': this.#pressed === undefined ? undefined : String(this.#pressed),
+    });
+    this.#button.append(icon(this.options.icon));
+    this.#button.addEventListener('click', this.options.onClick);
+    this.#container = h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, this.#button);
     return this.#container;
   }
 
   onRemove(): void {
     this.#container?.remove();
+  }
+
+  setPressed(pressed: boolean): void {
+    this.#pressed = pressed;
+    this.#button?.setAttribute('aria-pressed', String(pressed));
   }
 }
 

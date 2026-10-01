@@ -1,8 +1,18 @@
 import type { TrailId } from '../data/trails';
+import type { NetworkPoint, Route } from '../routing/network';
 
 export interface AppState {
   selectedTrailId: TrailId | null;
   hoveredTrailId: TrailId | null;
+  /**
+   * Route editing: map clicks add waypoints to the route instead of selecting trails, and the waypoints
+   * can be moved or removed. The route stays when editing stops.
+   */
+  editingRoute: boolean;
+  /** Points the route goes through, in order: the first one is the start, the last one the end. */
+  waypoints: readonly NetworkPoint[];
+  /** Route of each leg, from `waypoints[i]` to `waypoints[i + 1]`; null when the network doesn't connect them. */
+  routeLegs: readonly (Route | null)[];
 }
 
 type Listener<S> = (state: Readonly<S>, previous: Readonly<S>) => void;
@@ -35,5 +45,11 @@ export class Store<S extends object> {
 }
 
 export function createAppStore(): Store<AppState> {
-  return new Store<AppState>({ selectedTrailId: null, hoveredTrailId: null });
+  return new Store<AppState>({
+    selectedTrailId: null,
+    hoveredTrailId: null,
+    editingRoute: false,
+    waypoints: [],
+    routeLegs: [],
+  });
 }

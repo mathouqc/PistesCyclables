@@ -5,7 +5,10 @@ import './map/maplibreWorker';
 import { config } from './config';
 import { loadTrails } from './data/trails';
 import { BASEMAPS, getBasemap } from './map/basemaps';
-import { TrailMap } from './map/TrailMap';
+import { RouteOverlay } from './map/RouteOverlay';
+import { TRAILS_BOTTOM_LAYER, TrailMap } from './map/TrailMap';
+import { buildNetwork, findRoute, snapToNetwork, summarizeNetwork, type Network } from './routing/network';
+import { RoutePlanner } from './routing/planner';
 import { createAppStore } from './state/store';
 import { Sidebar } from './ui/Sidebar';
 
@@ -30,11 +33,15 @@ async function main(): Promise<void> {
   status.hidden = true;
 
   const store = createAppStore();
+  const network = buildNetwork(dataset.segments.features, config.routing);
+  logNetworkSummary(network);
+  const planner = new RoutePlanner(store, network);
 
   const trailMap = new TrailMap(mapContainer, dataset, store, {
     basemap: getBasemap(readStorage(BASEMAP_STORAGE_KEY)) ?? getBasemap(config.defaultBasemap) ?? BASEMAPS[0],
     onBasemapChange: (basemap) => writeStorage(BASEMAP_STORAGE_KEY, basemap.id),
   });
+  new RouteOverlay(trailMap.map, store, planner, TRAILS_BOTTOM_LAYER);
 
   new Sidebar(sidebarRoot, dataset, store, {
     onTrailActivate: (id) => {
@@ -42,14 +49,65 @@ async function main(): Promise<void> {
       trailMap.fitTrail(id);
     },
     onTrailFocus: (id) => trailMap.fitTrail(id),
+    onWaypointRemove: (index) => planner.removeWaypoint(index),
+    onRouteEdit: (editing) => planner.setEditing(editing),
+    onRouteClear: () => planner.clear(),
+    onRouteClose: () => planner.close(),
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) store.set({ selectedTrailId: null });
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (store.state.editingRoute) planner.setEditing(false);
+    else store.set({ selectedTrailId: null });
   });
 
   // Handy access from the browser console during development.
-  if (import.meta.env.DEV) Object.assign(window, { trailMap, store, dataset });
+  if (import.meta.env.DEV) {
+    Object.assign(window, { trailMap, store, dataset, network, planner, findRoute, snapToNetwork });
+  }
+}
+
+/** Reports in the console how well the trails connect, to spot data problems (gaps, isolated segments). */
+function logNetworkSummary(network: Network): void {
+  const { nodeCount, edgeCount, components, deadEnds } = summarizeNetwork(network);
+  const sourceId = (segmentId: number) => network.segments[segmentId].properties.sourceId ?? `#${segmentId}`;
+  const listIds = (segmentIds: number[]) => {
+    const shown = segmentIds.slice(0, 8).map(sourceId).join(', ');
+    return segmentIds.length > 8 ? `${shown}, …` : shown;
+  };
+  const position = ([lng, lat]: [number, number]) => `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+  console.groupCollapsed(
+    `Routing network: ${components.length} connected part(s), ${network.bridgedGaps.length} gap(s) bridged ` +
+      `(snapToleranceM = ${network.snapToleranceM}), ${deadEnds.length} dead end(s), ${nodeCount} nodes, ${edgeCount} edges`,
+  );
+  console.table(
+    components.map(({ segmentIds, lengthKm }) => ({
+      segments: segmentIds.length,
+      km: Number(lengthKm.toFixed(3)),
+      ids: listIds(segmentIds),
+    })),
+  );
+  if (network.bridgedGaps.length > 0) {
+    console.log('Gaps bridged by snapping:');
+    console.table(
+      network.bridgedGaps.map(({ distanceM, segmentIds: [from, to], at }) => ({
+        meters: Number(distanceM.toFixed(2)),
+        from: sourceId(from),
+        to: sourceId(to),
+        'lat, lng': position(at),
+      })),
+    );
+  }
+  console.log('Dead ends (lat, lng):', deadEnds.map(position));
+  console.groupEnd();
+
+  if (components.length > 1) {
+    console.warn(
+      `The routing network is split into ${components.length} parts: no route can go from one to another ` +
+        '(see the table above; segment ids are those of the source file).',
+    );
+  }
 }
 
 function readStorage(key: string): string | null {

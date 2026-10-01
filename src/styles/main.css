@@ -241,6 +241,11 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.details__facts dt .line-sample {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
 /* Legend of the segment types */
 .legend {
   display: flex;
@@ -271,6 +276,72 @@ select {
 
 .line-sample--dashed {
   background: repeating-linear-gradient(90deg, var(--text) 0 6px, transparent 6px 10px);
+}
+
+/* Route panel */
+.waypoints {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waypoint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.waypoint__letter {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--trail-color);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.waypoint__role {
+  flex: 1;
+}
+
+.waypoint__leg {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.route-actions .button {
+  flex: 1;
+}
+
+.route-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.route-error {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .route-error {
+    color: #f87171;
+  }
 }
 
 /* List tools */
@@ -464,6 +535,41 @@ select {
 .maplibregl-ctrl-group button .icon svg {
   width: 18px;
   height: 18px;
+}
+
+.maplibregl-ctrl-group button[aria-pressed='true'] {
+  background: #dbeafe;
+}
+
+.maplibregl-ctrl-group button[aria-pressed='true'] .icon {
+  color: #1d4ed8;
+}
+
+/* Route waypoint markers */
+.route-marker {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--route-color);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.route-marker--draggable {
+  cursor: grab;
+}
+
+/* Follows the pointer while the route is dragged; the pointer events go on to the map. */
+.route-marker--drag {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+  pointer-events: none;
 }
 
 .basemap-ctrl {

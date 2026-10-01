@@ -1,8 +1,9 @@
 import { isDashedType, type Trail, type TrailDataset, type TrailId } from '../data/trails';
+import { joinRoutes } from '../routing/network';
 import type { AppState, Store } from '../state/store';
 import { config } from '../config';
 import { h, icon } from './dom';
-import { formatKm, normalizeText } from './format';
+import { formatKm, normalizeText, waypointLetter, waypointRole } from './format';
 import { icons } from './icons';
 
 type SortKey = 'name' | 'length';
@@ -12,6 +13,14 @@ export interface SidebarCallbacks {
   onTrailActivate: (id: TrailId) => void;
   /** The user asked to center the map on a trail. */
   onTrailFocus: (id: TrailId) => void;
+  /** The user asked to remove a waypoint of the route. */
+  onWaypointRemove: (index: number) => void;
+  /** The user started or stopped editing the route. */
+  onRouteEdit: (editing: boolean) => void;
+  /** The user asked to remove every waypoint of the route. */
+  onRouteClear: () => void;
+  /** The user closed the route panel, which stops editing and removes the route. */
+  onRouteClose: () => void;
 }
 
 export class Sidebar {
@@ -19,6 +28,7 @@ export class Sidebar {
   #list: HTMLUListElement;
   #empty: HTMLParagraphElement;
   #details: HTMLElement;
+  #route: HTMLElement;
   #search: HTMLInputElement;
   #sort: SortKey = 'name';
 
@@ -38,6 +48,8 @@ export class Sidebar {
     this.#list = h('ul', { class: 'trail-list', 'aria-label': 'Liste des pistes' });
     this.#empty = h('p', { class: 'trail-list__empty', hidden: true }, 'Aucune piste ne correspond à la recherche.');
     this.#details = h('section', { class: 'details', 'aria-live': 'polite', hidden: true });
+    this.#route = h('section', { class: 'details', 'aria-live': 'polite', hidden: true });
+    this.#route.style.setProperty('--trail-color', config.routing.color);
 
     this.#render();
     this.#renderList();
@@ -101,6 +113,7 @@ export class Sidebar {
             { class: 'legend', 'aria-label': 'Légende' },
             ...this.dataset.types.map((type) => h('li', { class: 'legend__item' }, lineSample(type), type)),
           ),
+        this.#route,
         this.#details,
         h(
           'div',
@@ -152,6 +165,13 @@ export class Sidebar {
         if (state.selectedTrailId !== null) {
           this.#items.get(state.selectedTrailId)?.button.scrollIntoView({ block: 'nearest' });
         }
+      }
+      if (
+        state.editingRoute !== previous.editingRoute ||
+        state.waypoints !== previous.waypoints ||
+        state.routeLegs !== previous.routeLegs
+      ) {
+        this.#renderRoute(state);
       }
     });
   }
@@ -205,6 +225,95 @@ export class Sidebar {
       ),
       focus,
     );
+  }
+
+  #renderRoute({ editingRoute, waypoints, routeLegs }: Readonly<AppState>): void {
+    // The panel stays as long as there is a route, edited or not.
+    const shown = editingRoute || waypoints.length > 0;
+    this.#route.hidden = !shown;
+    if (!shown) {
+      this.#route.replaceChildren();
+      return;
+    }
+
+    const close = h('button', { type: 'button', class: 'icon-button', title: 'Fermer', 'aria-label': 'Fermer l’itinéraire' });
+    close.append(icon(icons.close));
+    close.addEventListener('click', () => this.callbacks.onRouteClose());
+
+    const hint = (text: string) => h('p', { class: 'route-hint' }, text);
+    let body: Node[];
+    if (waypoints.length < 2) {
+      body = editingRoute ? [hint(`Cliquez sur la carte pour placer ${waypoints.length === 0 ? 'le départ' : 'l’arrivée'}.`)] : [];
+    } else if (routeLegs.every((leg) => leg !== null)) {
+      const route = joinRoutes(routeLegs);
+      body = [
+        h(
+          'dl',
+          { class: 'details__facts' },
+          h('div', {}, h('dt', {}, 'Distance'), h('dd', {}, formatKm(route.lengthKm))),
+          ...route.lengthKmByType.map(({ type, lengthKm }) =>
+            h('div', {}, h('dt', {}, lineSample(type), type ?? 'Type inconnu'), h('dd', {}, formatKm(lengthKm))),
+          ),
+        ),
+        ...(editingRoute
+          ? [hint('Cliquez sur la carte pour prolonger le trajet. Glissez un repère pour le déplacer, ou le tracé pour ajouter une étape.')]
+          : []),
+      ];
+    } else {
+      const leg = routeLegs.indexOf(null);
+      body = [
+        h(
+          'p',
+          { class: 'route-error' },
+          `Aucun itinéraire entre ${waypointLetter(leg)} et ${waypointLetter(leg + 1)} : ces points ne sont pas reliés par le réseau.`,
+        ),
+      ];
+    }
+    if (waypoints.length > 0) {
+      const edit = h('button', { type: 'button', class: 'button' }, editingRoute ? 'Terminer' : 'Modifier');
+      edit.addEventListener('click', () => this.callbacks.onRouteEdit(!editingRoute));
+      const clear = h('button', { type: 'button', class: 'button' }, 'Effacer le trajet');
+      clear.addEventListener('click', () => this.callbacks.onRouteClear());
+      body = [
+        this.#waypointList(waypoints.length, routeLegs, editingRoute),
+        ...body,
+        h('div', { class: 'route-actions' }, edit, clear),
+      ];
+    }
+
+    this.#route.replaceChildren(
+      h('div', { class: 'details__header' }, h('h2', { class: 'details__title' }, 'Itinéraire'), close),
+      ...body,
+    );
+  }
+
+  /** The route's waypoints, each one with the distance from the previous one (and a remove button while editing). */
+  #waypointList(count: number, routeLegs: AppState['routeLegs'], editing: boolean): HTMLOListElement {
+    const items = Array.from({ length: count }, (_, index) => {
+      const letter = waypointLetter(index);
+      const role = waypointRole(index, count);
+      const leg = index > 0 ? routeLegs[index - 1] : undefined;
+
+      let remove: HTMLButtonElement | undefined;
+      if (editing) {
+        remove = h('button', { type: 'button', class: 'icon-button', title: 'Retirer', 'aria-label': `Retirer le point ${letter} (${role})` });
+        remove.append(icon(icons.close));
+        remove.addEventListener('click', () => this.callbacks.onWaypointRemove(index));
+      }
+
+      return h(
+        'li',
+        { class: 'waypoint' },
+        h('span', { class: 'waypoint__letter', 'aria-hidden': 'true' }, letter),
+        h('span', { class: 'waypoint__role' }, role),
+        leg !== undefined &&
+          (leg
+            ? h('span', { class: 'waypoint__leg', title: `Depuis ${waypointLetter(index - 1)}` }, formatKm(leg.lengthKm))
+            : h('span', { class: 'waypoint__leg route-error' }, 'Non relié')),
+        remove,
+      );
+    });
+    return h('ol', { class: 'waypoints', 'aria-label': 'Points de passage' }, ...items);
   }
 }
 
