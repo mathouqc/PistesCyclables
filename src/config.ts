@@ -5,14 +5,18 @@ export const config = {
 
   data: {
     /** GeoJSON file served from `public/`. */
-    url: `${import.meta.env.BASE_URL}data/Piste-cyclables.geojson`,
+    url: `${import.meta.env.BASE_URL}data/Pistes-cyclables-v2.geojson`,
+    /** Credit shown in the map's attribution, required by the data's CC BY 4.0 licence. */
+    attribution:
+      'Réseau cyclable : <a href="https://www.donneesquebec.ca/recherche/dataset/vque_24" target="_blank">Ville de Québec</a>, ' +
+      '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank">CC BY 4.0</a> (données filtrées et corrigées)',
     /** Property holding a trail's name. */
-    nameProperty: 'Name',
+    nameProperty: 'ROUTE',
     /**
      * Optional property used to group several features (segments) into a single trail.
      * A feature without it forms its own trail.
      */
-    groupProperty: 'groupId',
+    groupProperty: 'ROUTE',
   },
 
   /** Colors assigned to trails, in file order. */

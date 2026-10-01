@@ -8,23 +8,11 @@ export interface Basemap {
   theme: { casing: string; labelText: string; labelHalo: string };
 }
 
-/** Fonts served by OpenFreeMap, also used for labels on raster basemaps. */
-export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+/** Font served by the OpenFreeMap styles, used for trail labels. */
 export const LABEL_FONT = ['Noto Sans Bold'];
 
 const LIGHT_THEME = { casing: '#ffffff', labelText: '#1f2937', labelHalo: '#ffffff' };
 const DARK_THEME = { casing: '#0b0f14', labelText: '#f3f4f6', labelHalo: '#0b0f14' };
-
-function rasterStyle(tiles: string[], attribution: string, maxzoom = 19): StyleSpecification {
-  return {
-    version: 8,
-    glyphs: GLYPHS_URL,
-    sources: {
-      basemap: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution },
-    },
-    layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }],
-  };
-}
 
 export const BASEMAPS: Basemap[] = [
   {
@@ -44,25 +32,6 @@ export const BASEMAPS: Basemap[] = [
     label: 'Sombre',
     style: 'https://tiles.openfreemap.org/styles/dark',
     theme: DARK_THEME,
-  },
-  {
-    id: 'cyclosm',
-    label: 'Vélo (CyclOSM)',
-    style: rasterStyle(
-      ['a', 'b', 'c'].map((s) => `https://${s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`),
-      '<a href="https://www.cyclosm.org" target="_blank">CyclOSM</a> | © <a href="https://www.openstreetmap.org/copyright" target="_blank">contributeurs OpenStreetMap</a>',
-      20,
-    ),
-    theme: LIGHT_THEME,
-  },
-  {
-    id: 'satellite',
-    label: 'Satellite',
-    style: rasterStyle(
-      ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      'Imagerie © Esri, Maxar, Earthstar Geographics',
-    ),
-    theme: LIGHT_THEME,
   },
 ];
 

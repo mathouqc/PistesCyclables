@@ -17,14 +17,23 @@ The site must be served over HTTP; opening `index.html` straight from disk (`fil
 
 ## Data
 
-The file `public/data/Piste-cyclables.geojson` is loaded at startup. Properties read (see `src/config.ts`):
+The file `public/data/Pistes-cyclables-v2.geojson` is loaded at startup. Properties read (see `src/config.ts`):
 
-| Property  | Role                                                                                         |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `Name`    | Trail name.                                                                                  |
-| `groupId` | *Optional.* Features sharing the same value form a single trail (see below).                 |
+| Property | Role                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------ |
+| `ROUTE`  | Trail name, and grouping: features sharing the same value form a single trail (see below).             |
+
+`LONGUEUR` is not read: lengths are computed from the geometry.
 
 Supported geometries: `LineString` and `MultiLineString`, in WGS84.
+
+### Source and licence
+
+`Pistes-cyclables-v2.geojson` is adapted (filtered and corrected) from the
+[Réseau cyclable](https://www.donneesquebec.ca/recherche/dataset/vque_24) dataset by Ville de Québec,
+published on Données Québec under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) licence.
+The modified file stays under CC BY 4.0. It is not an official Ville de Québec product and is not endorsed by the City.
+The credit shown on the map is set in `config.data.attribution`.
 
 ## Structure
 
@@ -50,13 +59,12 @@ which keeps them in sync (hovering a trail on the map highlights it in the list,
 ## Model: trails and segments
 
 Each GeoJSON feature becomes a **segment** (with a numeric `id`, required by MapLibre's `feature-state`).
-Segments are grouped into **trails** (`Trail`): today one feature = one trail,
-but if features share a `groupId`, they form a single trail. Hover, click and selection
-then act on the whole group.
+Segments are grouped into **trails** (`Trail`) by their `ROUTE` value (a feature without one forms its own trail).
+Hover, click and selection act on the whole trail.
 
 ## Planned features
 
-- **Segments by trail type**: add a property (e.g. `type`) to the features and a shared `groupId`;
+- **Segments by trail type**: add a property (e.g. `type`) to the features;
   the `trails-line` color in `TrailMap.ts` can then change from `['get', 'color']` to a `match` expression on the type.
 - **Elevation profile**: add a `raster-dem` source (terrain can be queried with `map.queryTerrainElevation`),
   or store the elevation directly in the coordinates (`[lng, lat, alt]`), then sample along the trail.

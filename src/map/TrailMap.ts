@@ -11,6 +11,7 @@ import {
   type MapMouseEvent,
   type PointLike,
 } from 'maplibre-gl';
+import { config } from '../config';
 import type { Trail, TrailDataset, TrailId } from '../data/trails';
 import type { AppState, Store } from '../state/store';
 import { BASEMAPS, LABEL_FONT, type Basemap } from './basemaps';
@@ -151,7 +152,8 @@ export class TrailMap {
       'top-right',
     );
     map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-    map.addControl(new AttributionControl({ compact: true }), 'bottom-right');
+    // Set on the control rather than on the trail source, so the credit stays even when no trail is drawn.
+    map.addControl(new AttributionControl({ compact: true, customAttribution: config.data.attribution }), 'bottom-right');
   }
 
   #addTrailLayers(): void {
