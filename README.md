@@ -22,8 +22,9 @@ The file `public/data/Pistes-cyclables-v2.geojson` is loaded at startup. Propert
 | Property | Role                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------ |
 | `ROUTE`  | Trail name, and grouping: features sharing the same value form a single trail (see below).             |
+| `TYPE`   | *Optional.* Type of bike path: `Piste cyclable` is drawn solid, any other type dashed, no type solid.  |
 
-`LONGUEUR` is not read: lengths are computed from the geometry.
+`LONGUEUR` is not read: lengths are computed from the geometry. The solid types are listed in `config.data.solidTypes`.
 
 Supported geometries: `LineString` and `MultiLineString`, in WGS84.
 
@@ -41,13 +42,13 @@ The credit shown on the map is set in `config.data.attribution`.
 src/
   config.ts             Title, data URL, properties, color palette
   main.ts               Entry point: loads the data and wires everything together
-  data/trails.ts        Parses the GeoJSON → Trail / segment model
+  data/trails.ts        Parses the GeoJSON → Trail / segment model, label lines
   state/store.ts        Shared state (hovered trail, selected trail)
   map/TrailMap.ts       Map: layers, hover, click, popup, fitting bounds
   map/basemaps.ts       Available basemaps
   map/controls.ts       Custom controls (basemap picker, overview)
   map/maplibreWorker.ts Hooks up the MapLibre worker with Vite
-  ui/Sidebar.ts         List, search, sort and trail details
+  ui/Sidebar.ts         Legend, list, search, sort and trail details
   ui/icons.ts           Icon registry (imports the SVG files below)
   assets/icons/*.svg    UI icons
   styles/main.css
@@ -62,10 +63,15 @@ Each GeoJSON feature becomes a **segment** (with a numeric `id`, required by Map
 Segments are grouped into **trails** (`Trail`) by their `ROUTE` value (a feature without one forms its own trail).
 Hover, click and selection act on the whole trail.
 
+Segments stay separate on the map, so that each one can be solid or dashed according to its own type
+(data-driven `line-dasharray`; the casing underneath stays solid and shows through the gaps).
+
+**Labels** use a separate source: each trail's segments are joined end to end into long lines
+(`joinLines` in `data/trails.ts`, going straight on through junctions), because a line label is placed
+on each line separately and most segments are too short to hold the name.
+
 ## Planned features
 
-- **Segments by trail type**: add a property (e.g. `type`) to the features;
-  the `trails-line` color in `TrailMap.ts` can then change from `['get', 'color']` to a `match` expression on the type.
 - **Elevation profile**: add a `raster-dem` source (terrain can be queried with `map.queryTerrainElevation`),
   or store the elevation directly in the coordinates (`[lng, lat, alt]`), then sample along the trail.
 - **Routing**: `@turf/nearest-point-on-line` can snap clicked points to the trails;

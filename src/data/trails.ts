@@ -1,4 +1,4 @@
-import type { BBox, Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
+import type { BBox, Feature, FeatureCollection, LineString, MultiLineString, Position } from 'geojson';
 import turfBbox from '@turf/bbox';
 import turfLength from '@turf/length';
 import { config } from '../config';
@@ -6,7 +6,7 @@ import { config } from '../config';
 export type TrailId = number;
 export type BBox2D = [west: number, south: number, east: number, north: number];
 
-type LineGeometry = LineString | MultiLineString;
+export type LineGeometry = LineString | MultiLineString;
 
 /** Properties of a segment as rendered on the map. */
 export interface SegmentProperties {
@@ -15,10 +15,30 @@ export interface SegmentProperties {
   name: string;
   color: string;
   lengthKm: number;
+  /** Type of bike path, null when the data doesn't say (see `config.data.typeProperty`). */
+  type: string | null;
+  /** Drawn with a dashed line (see `isDashedType`). */
+  dashed: boolean;
 }
 
 /** A segment is a feature of the source GeoJSON, with a numeric id (required by `feature-state`). */
 export type SegmentFeature = Feature<LineGeometry, SegmentProperties> & { id: number };
+
+/** Segments, in file order: a segment's `id` is its index. */
+export interface SegmentCollection extends FeatureCollection<LineGeometry, SegmentProperties> {
+  features: SegmentFeature[];
+}
+
+export interface LineProperties {
+  trailId: TrailId;
+  color: string;
+  dashed: boolean;
+}
+
+export interface LabelProperties {
+  trailId: TrailId;
+  name: string;
+}
 
 /** A trail groups one or more segments. */
 export interface Trail {
@@ -35,8 +55,27 @@ export interface Trail {
 export interface TrailDataset {
   trails: Trail[];
   byId: Map<TrailId, Trail>;
-  segments: FeatureCollection<LineGeometry, SegmentProperties>;
+  segments: SegmentCollection;
+  /**
+   * Lines drawn on the map: one feature per trail and line style, whose segments are joined end to end.
+   * A dash pattern restarts at the start of every feature, so drawn segment by segment it is lost on short segments.
+   */
+  lines: FeatureCollection<MultiLineString, LineProperties>;
+  /**
+   * One feature per trail, whose segments are joined end to end into lines
+   * long enough to hold the trail's name (a label is placed on each line separately).
+   */
+  labels: FeatureCollection<MultiLineString, LabelProperties>;
+  /** Distinct segment types found in the data, solid ones first. */
+  types: string[];
   bbox: BBox2D;
+}
+
+const SOLID_TYPES: readonly string[] = config.data.solidTypes;
+
+/** A segment is dashed when it has a type, other than the solid ones of `config.data.solidTypes`. */
+export function isDashedType(type: string | null): boolean {
+  return type !== null && !SOLID_TYPES.includes(type);
 }
 
 export async function loadTrails(url: string): Promise<TrailDataset> {
@@ -51,6 +90,9 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
   const trails: Trail[] = [];
   const trailByKey = new Map<string, Trail>();
   const segments: SegmentFeature[] = [];
+  /** Lines of each trail, indexed by trail id. */
+  const trailLines: Position[][][] = [];
+  const types = new Set<string>();
 
   source.features.forEach((feature, index) => {
     const geometry = feature.geometry;
@@ -63,6 +105,8 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     const name = String(props[config.data.nameProperty] ?? '').trim() || `Piste ${index + 1}`;
     const groupValue = props[config.data.groupProperty];
     const key = groupValue != null ? `group:${groupValue}` : `feature:${index}`;
+    const type = String(props[config.data.typeProperty] ?? '').trim() || null;
+    if (type) types.add(type);
 
     let trail = trailByKey.get(key);
     if (!trail) {
@@ -78,6 +122,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
       };
       trails.push(trail);
       trailByKey.set(key, trail);
+      trailLines.push([]);
     }
 
     const lengthKm = turfLength(feature, { units: 'kilometers' });
@@ -85,13 +130,22 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
       type: 'Feature',
       id: segments.length,
       geometry,
-      properties: { trailId: trail.id, name: trail.name, color: trail.color, lengthKm },
+      properties: {
+        trailId: trail.id,
+        name: trail.name,
+        color: trail.color,
+        lengthKm,
+        type,
+        dashed: isDashedType(type),
+      },
     };
 
+    const lines = lineParts(geometry);
     segments.push(segment);
+    trailLines[trail.id].push(...lines);
     trail.segmentIds.push(segment.id);
     trail.lengthKm += lengthKm;
-    trail.partCount += geometry.type === 'MultiLineString' ? geometry.coordinates.length : 1;
+    trail.partCount += lines.length;
     trail.bbox = unionBbox(trail.bbox, turfBbox(segment));
   });
 
@@ -103,8 +157,107 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     trails,
     byId: new Map(trails.map((t) => [t.id, t])),
     segments: { type: 'FeatureCollection', features: segments },
+    lines: {
+      type: 'FeatureCollection',
+      features: trails.flatMap((trail) => styledLines(trail, segments)),
+    },
+    labels: {
+      type: 'FeatureCollection',
+      features: trails.map((trail) => ({
+        type: 'Feature',
+        geometry: { type: 'MultiLineString', coordinates: joinLines(trailLines[trail.id]) },
+        properties: { trailId: trail.id, name: trail.name },
+      })),
+    },
+    types: [...types].sort(
+      (a, b) => Number(isDashedType(a)) - Number(isDashedType(b)) || a.localeCompare(b, 'fr'),
+    ),
     bbox: trails.map((t) => t.bbox).reduce(unionBbox),
   };
+}
+
+/** The continuous lines of a geometry. */
+export function lineParts(geometry: LineGeometry): Position[][] {
+  return geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates;
+}
+
+/** A trail's segments joined end to end, one feature per line style (solid, dashed) found in the trail. */
+function styledLines(trail: Trail, segments: SegmentFeature[]): Feature<MultiLineString, LineProperties>[] {
+  return [false, true].flatMap((dashed) => {
+    const lines = trail.segmentIds
+      .map((id) => segments[id])
+      .filter((segment) => segment.properties.dashed === dashed)
+      .flatMap((segment) => lineParts(segment.geometry));
+    if (lines.length === 0) return [];
+    return [{
+      type: 'Feature',
+      geometry: { type: 'MultiLineString', coordinates: joinLines(lines) },
+      properties: { trailId: trail.id, color: trail.color, dashed },
+    }];
+  });
+}
+
+/** Sharpest turn (degrees) with which a joined line goes on through a junction. */
+const MAX_JUNCTION_TURN = 60;
+
+/**
+ * Joins lines end to end: through every point where exactly two of them meet, and through
+ * junctions along the straightest branch (the other branches become lines of their own).
+ */
+function joinLines(lines: Position[][]): Position[][] {
+  const key = (position: Position) => `${position[0]},${position[1]}`;
+  const linesAt = new Map<string, number[]>();
+  lines.forEach((line, index) => {
+    for (const end of [line[0], line[line.length - 1]]) {
+      const k = key(end);
+      linesAt.set(k, [...(linesAt.get(k) ?? []), index]);
+    }
+  });
+
+  const used = new Set<number>();
+  // Appends lines to the end of `chain` until it reaches a dead end, or a junction with no branch straight enough.
+  const extend = (chain: Position[]) => {
+    for (;;) {
+      const last = chain[chain.length - 1];
+      const here = linesAt.get(key(last)) ?? [];
+      let next = -1;
+      let nextTurn = here.length > 2 ? MAX_JUNCTION_TURN : Infinity;
+      for (const index of here) {
+        if (used.has(index)) continue;
+        const line = lines[index];
+        const towards = key(line[0]) === key(last) ? line[1] : line[line.length - 2];
+        const turn = turnAngle(chain[chain.length - 2], last, towards);
+        if (turn < nextTurn) {
+          next = index;
+          nextTurn = turn;
+        }
+      }
+      if (next === -1) return;
+      used.add(next);
+      const line = lines[next];
+      chain.push(...(key(line[0]) === key(last) ? line.slice(1) : line.slice(0, -1).reverse()));
+    }
+  };
+
+  const chains: Position[][] = [];
+  lines.forEach((line, index) => {
+    if (used.has(index) || line.length < 2) return;
+    used.add(index);
+    const chain = [...line];
+    extend(chain);
+    chain.reverse();
+    extend(chain);
+    chains.push(chain);
+  });
+  return chains;
+}
+
+/** Angle (degrees) between the directions a→b and b→c: 0 when going straight on. */
+function turnAngle(a: Position, b: Position, c: Position): number {
+  const scale = Math.cos((b[1] * Math.PI) / 180); // Degrees of longitude are shorter than degrees of latitude.
+  const [x1, y1] = [(b[0] - a[0]) * scale, b[1] - a[1]];
+  const [x2, y2] = [(c[0] - b[0]) * scale, c[1] - b[1]];
+  return (Math.abs(Math.atan2(x1 * y2 - y1 * x2, x1 * x2 + y1 * y2)) * 180) / Math.PI;
 }
 
 function unionBbox(a: BBox | BBox2D, b: BBox | BBox2D): BBox2D {

@@ -1,4 +1,4 @@
-import type { Trail, TrailDataset, TrailId } from '../data/trails';
+import { isDashedType, type Trail, type TrailDataset, type TrailId } from '../data/trails';
 import type { AppState, Store } from '../state/store';
 import { config } from '../config';
 import { h, icon } from './dom';
@@ -95,6 +95,12 @@ export class Sidebar {
           h('div', { class: 'stat' }, h('span', { class: 'stat__value' }, String(count)), h('span', { class: 'stat__label' }, count > 1 ? 'pistes' : 'piste')),
           h('div', { class: 'stat' }, h('span', { class: 'stat__value' }, formatKm(totalKm)), h('span', { class: 'stat__label' }, 'au total')),
         ),
+        this.dataset.types.length > 0 &&
+          h(
+            'ul',
+            { class: 'legend', 'aria-label': 'Légende' },
+            ...this.dataset.types.map((type) => h('li', { class: 'legend__item' }, lineSample(type), type)),
+          ),
         this.#details,
         h(
           'div',
@@ -200,4 +206,9 @@ export class Sidebar {
       focus,
     );
   }
+}
+
+/** Solid or dashed line sample, as the segments of this type are drawn on the map. */
+function lineSample(type: string | null): HTMLSpanElement {
+  return h('span', { class: `line-sample${isDashedType(type) ? ' line-sample--dashed' : ''}`, 'aria-hidden': 'true' });
 }

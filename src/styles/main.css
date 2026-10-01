@@ -241,6 +241,38 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+/* Legend of the segment types */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.legend__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Matches the map: solid for bike paths, dashed for the other types. */
+.line-sample {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.line-sample--dashed {
+  background: repeating-linear-gradient(90deg, var(--text) 0 6px, transparent 6px 10px);
+}
+
 /* List tools */
 .list-tools {
   display: flex;

@@ -17,6 +17,10 @@ export const config = {
      * A feature without it forms its own trail.
      */
     groupProperty: 'ROUTE',
+    /** Optional property holding a segment's type of bike path. */
+    typeProperty: 'TYPE',
+    /** Types drawn with a solid line. Any other type is dashed; a segment without a type is solid. */
+    solidTypes: ['Piste cyclable'],
   },
 
   /** Colors assigned to trails, in file order. */

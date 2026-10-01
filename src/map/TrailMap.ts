@@ -21,6 +21,7 @@ import { formatKm } from '../ui/format';
 import { icons } from '../ui/icons';
 
 const SOURCE = 'trails';
+const LABEL_SOURCE = 'trails-labels';
 const LAYER = {
   casing: 'trails-casing',
   line: 'trails-line',
@@ -36,6 +37,17 @@ const DIMMED_OPACITY = 0.3;
 const FIT_PADDING = 48;
 
 const isHovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
+const isDashed: ExpressionSpecification = ['boolean', ['get', 'dashed'], false];
+/**
+ * Dashed segments (see `isDashedType`); the casing stays solid and shows through the gaps.
+ * Lengths are in line widths, and the round caps add half a width to each end of a dash: [2, 2] draws
+ * 3-width dashes and 1-width gaps, lost on the thin lines of low zooms, hence the shorter dashes there.
+ */
+const dashArray: ExpressionSpecification = [
+  'step', ['zoom'],
+  ['case', isDashed, ['literal', [1, 3]], ['literal', [1, 0]]],
+  14, ['case', isDashed, ['literal', [2, 2]], ['literal', [1, 0]]],
+];
 const NO_SELECTION = -1;
 
 export interface TrailMapOptions {
@@ -160,7 +172,9 @@ export class TrailMap {
     const map = this.map;
     const { casing, labelText, labelHalo } = this.#basemap.theme;
 
-    map.addSource(SOURCE, { type: 'geojson', data: this.dataset.segments });
+    // Feature state (hover) is per trail: shared by its solid and dashed lines.
+    map.addSource(SOURCE, { type: 'geojson', data: this.dataset.lines, promoteId: 'trailId' });
+    map.addSource(LABEL_SOURCE, { type: 'geojson', data: this.dataset.labels });
 
     // Trails are drawn above roads, but below the basemap's final block of labels.
     // (Some styles have labels interleaved further down, under the roads: those are ignored.)
@@ -193,6 +207,7 @@ export class TrailMap {
           'line-color': ['get', 'color'],
           'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['case', isHovered, 3.5, 2], 14, ['case', isHovered, 6, 4], 18, ['case', isHovered, 12, 9]],
           'line-opacity': 1,
+          'line-dasharray': dashArray,
         },
       },
       beforeId,
@@ -223,6 +238,7 @@ export class TrailMap {
         paint: {
           'line-color': ['get', 'color'],
           'line-width': ['interpolate', ['linear'], ['zoom'], 9, 4, 14, 7, 18, 14],
+          'line-dasharray': dashArray,
         },
       },
       beforeId,
@@ -231,7 +247,7 @@ export class TrailMap {
     map.addLayer({
       id: LAYER.label,
       type: 'symbol',
-      source: SOURCE,
+      source: LABEL_SOURCE,
       minzoom: 12,
       layout: {
         'symbol-placement': 'line',
@@ -276,10 +292,7 @@ export class TrailMap {
   }
 
   #setTrailState(id: TrailId | null, state: Record<string, unknown>): void {
-    if (id === null) return;
-    for (const segmentId of this.dataset.byId.get(id)?.segmentIds ?? []) {
-      this.map.setFeatureState({ source: SOURCE, id: segmentId }, state);
-    }
+    if (id !== null) this.map.setFeatureState({ source: SOURCE, id }, state);
   }
 
   #onMouseMove = (event: MapMouseEvent) => {
