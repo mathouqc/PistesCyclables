@@ -4,15 +4,35 @@ export interface Basemap {
   id: string;
   label: string;
   style: string | StyleSpecification;
-  /** Colors of the trail casing and of the labels, suited to the basemap. */
-  theme: { casing: string; labelText: string; labelHalo: string };
+  theme: BasemapTheme;
 }
 
-/** Font served by the OpenFreeMap styles, used for trail labels. */
-export const LABEL_FONT = ['Noto Sans Bold'];
+/** Colors suited to a basemap. */
+export interface BasemapTheme {
+  /** Trail casing. */
+  casing: string;
+  labelText: string;
+  labelHalo: string;
+  /** Hillshade and contour lines (see `ReliefOverlay`). */
+  relief: { shadow: string; highlight: string; contour: string };
+}
 
-const LIGHT_THEME = { casing: '#ffffff', labelText: '#1f2937', labelHalo: '#ffffff' };
-const DARK_THEME = { casing: '#0b0f14', labelText: '#f3f4f6', labelHalo: '#0b0f14' };
+/** Fonts served by the OpenFreeMap styles: bold for trail labels, regular for contour labels. */
+export const LABEL_FONT = ['Noto Sans Bold'];
+export const SMALL_LABEL_FONT = ['Noto Sans Regular'];
+
+const LIGHT_THEME: BasemapTheme = {
+  casing: '#ffffff',
+  labelText: '#1f2937',
+  labelHalo: '#ffffff',
+  relief: { shadow: '#3d3427', highlight: '#ffffff', contour: '#8a6a45' },
+};
+const DARK_THEME: BasemapTheme = {
+  casing: '#0b0f14',
+  labelText: '#f3f4f6',
+  labelHalo: '#0b0f14',
+  relief: { shadow: '#000000', highlight: 'rgba(255, 255, 255, 0.6)', contour: '#c9ad85' },
+};
 
 export const BASEMAPS: Basemap[] = [
   {

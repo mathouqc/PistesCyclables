@@ -31,9 +31,33 @@ export const config = {
      * 0 = strict: only identical coordinates connect, which exposes every gap in the data
      * (see the network summary in the browser console).
      */
-    snapToleranceM: 1,
+    snapToleranceM: 0,
     /** Color of the computed route. */
     color: '#2563eb',
+  },
+
+  relief: {
+    /**
+     * Terrain tiles: elevation encoded in the pixels' colors (Terrarium), from Mapterhorn. Around Québec they come
+     * from Natural Resources Canada's lidar terrain model (HRDEM, 2 m); elsewhere from Copernicus GLO-30 (30 m).
+     */
+    demUrl: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
+    demTileSize: 512,
+    /** Highest zoom fetched (with 2 m data, Mapterhorn stops at 15: 1.6 m per pixel); above it, tiles are scaled up. */
+    demMaxZoom: 15,
+    /** Shown in the map's attribution while the relief is on. */
+    attribution:
+      'Relief : <a href="https://mapterhorn.com/attribution/" target="_blank">© Mapterhorn</a>, ' +
+      'contient des informations visées par la <a href="https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada" target="_blank">Licence du gouvernement ouvert – Canada</a>',
+    /**
+     * Contour line spacing, in meters, from each zoom on: [minor, major]. Major lines are thicker and labeled.
+     * Below the lowest zoom listed, no contour line is drawn.
+     */
+    contourThresholds: {
+      11: [25, 100],
+      13: [10, 50],
+      15: [5, 25],
+    },
   },
 
   /** Colors assigned to trails, in file order. */

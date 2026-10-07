@@ -49,6 +49,7 @@ src/
   state/store.ts        Shared state (hovered trail, selected trail, route editing, waypoints and route)
   map/TrailMap.ts       Map: layers, hover, click, popup, fitting bounds
   map/RouteOverlay.ts   Route mode on the map: toggle button, waypoint markers, route line
+  map/ReliefOverlay.ts  Relief over the basemap: hillshade and contour lines, from terrain tiles
   map/basemaps.ts       Available basemaps
   map/controls.ts       Custom controls (basemap picker, overview, toggle buttons)
   map/maplibreWorker.ts Hooks up the MapLibre worker with Vite
@@ -74,6 +75,20 @@ Segments stay separate on the map, so that each one can be solid or dashed accor
 (`joinLines` in `data/trails.ts`, going straight on through junctions), because a line label is placed
 on each line separately and most segments are too short to hold the name.
 
+## Relief
+
+**Relief et courbes de niveau**, at the bottom of the basemap menu, draws a hillshade and contour lines over any basemap
+(the choice is remembered in the browser). Both come from the same terrain tiles: [Mapterhorn](https://mapterhorn.com)'s
+public tiles (Terrarium-encoded WebP, 512 px), which around Québec are made from Natural Resources Canada's lidar terrain
+model ([HRDEM](https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b), 2 m, up to zoom 15) and elsewhere
+from Copernicus GLO-30 (30 m). The contour lines are computed in the browser, in a web worker, by
+[maplibre-contour](https://github.com/onthegomap/maplibre-contour); their spacing per zoom is set in
+`config.relief.contourThresholds`. The relief is drawn over the ground and under the roads; contour labels go under the trails.
+
+The data is open (Open Government Licence – Canada, Copernicus licence): it can be used on the site, with the credit set in
+`config.relief.attribution`, which the map shows while the relief is on. To stop depending on Mapterhorn's servers,
+an extract of the area can be downloaded as a PMTiles file (see [Data Access](https://mapterhorn.com/data-access/)) and served with the site.
+
 ## Routing
 
 The **Itinéraire** button (map controls) toggles route editing. While editing, each click on the map adds a waypoint
@@ -96,5 +111,6 @@ which exposes every gap. At startup, a summary is logged in the browser console:
 
 ## Planned features
 
-- **Elevation profile**: add a `raster-dem` source (terrain can be queried with `map.queryTerrainElevation`),
-  or store the elevation directly in the coordinates (`[lng, lat, alt]`), then sample along the trail.
+- **Elevation profile**: sample the terrain tiles along the route (`DemSource.getDemTile` in `ReliefOverlay` returns
+  decoded elevations), or store the elevation directly in the coordinates (`[lng, lat, alt]`). The terrain model has no bridges:
+  where a route crosses one, the profile would dip to the ground under it.

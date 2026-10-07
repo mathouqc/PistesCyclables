@@ -37,7 +37,14 @@ export class ButtonControl implements IControl {
   }
 }
 
-/** Basemap picker. */
+/** A layer drawn over the basemap, switched on and off from the basemap picker. */
+export interface OverlayToggle {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+/** Basemap picker, followed by the overlays' checkboxes. */
 export class BasemapControl implements IControl {
   #container?: HTMLElement;
   #menu?: HTMLElement;
@@ -48,22 +55,24 @@ export class BasemapControl implements IControl {
     private readonly basemaps: Basemap[],
     current: string,
     private readonly onChange: (id: string) => void,
+    private readonly overlays: OverlayToggle[] = [],
   ) {
     this.#current = current;
   }
 
   onAdd(_map: MapLibreMap): HTMLElement {
+    const title = this.overlays.length > 0 ? 'Fond de carte et superpositions' : 'Fond de carte';
     this.#toggle = h('button', {
       type: 'button',
-      title: 'Fond de carte',
-      'aria-label': 'Fond de carte',
+      title,
+      'aria-label': title,
       'aria-haspopup': 'true',
       'aria-expanded': 'false',
     });
     this.#toggle.append(icon(icons.layers));
     this.#toggle.addEventListener('click', () => this.#setOpen(this.#toggle!.getAttribute('aria-expanded') !== 'true'));
 
-    this.#menu = h('div', { class: 'basemap-menu', role: 'radiogroup', 'aria-label': 'Fond de carte', hidden: true });
+    const basemapGroup = h('div', { class: 'basemap-group', role: 'radiogroup', 'aria-label': 'Fond de carte' });
     for (const basemap of this.basemaps) {
       const input = h('input', { type: 'radio', name: 'basemap', value: basemap.id });
       input.checked = basemap.id === this.#current;
@@ -72,7 +81,20 @@ export class BasemapControl implements IControl {
         this.onChange(basemap.id);
         this.#setOpen(false);
       });
-      this.#menu.append(h('label', { class: 'basemap-option' }, input, h('span', {}, basemap.label)));
+      basemapGroup.append(h('label', { class: 'basemap-option' }, input, h('span', {}, basemap.label)));
+    }
+    this.#menu = h('div', { class: 'basemap-menu', hidden: true }, basemapGroup);
+
+    // Unlike a basemap, an overlay leaves the menu open: the map shows the change beside it.
+    if (this.overlays.length > 0) {
+      const overlayGroup = h('div', { class: 'basemap-group', role: 'group', 'aria-label': 'Superpositions' });
+      for (const overlay of this.overlays) {
+        const input = h('input', { type: 'checkbox' });
+        input.checked = overlay.checked;
+        input.addEventListener('change', () => overlay.onChange(input.checked));
+        overlayGroup.append(h('label', { class: 'basemap-option' }, input, h('span', {}, overlay.label)));
+      }
+      this.#menu.append(overlayGroup);
     }
 
     this.#container = h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group basemap-ctrl' }, this.#toggle, this.#menu);

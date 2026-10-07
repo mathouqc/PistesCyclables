@@ -13,6 +13,8 @@ export interface AppState {
   waypoints: readonly NetworkPoint[];
   /** Route of each leg, from `waypoints[i]` to `waypoints[i + 1]`; null when the network doesn't connect them. */
   routeLegs: readonly (Route | null)[];
+  /** Hillshade and contour lines drawn over the basemap. */
+  showRelief: boolean;
 }
 
 type Listener<S> = (state: Readonly<S>, previous: Readonly<S>) => void;
@@ -51,5 +53,6 @@ export function createAppStore(): Store<AppState> {
     editingRoute: false,
     waypoints: [],
     routeLegs: [],
+    showRelief: false,
   });
 }

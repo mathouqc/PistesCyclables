@@ -590,6 +590,17 @@ select {
   color: #1c2430;
 }
 
+.basemap-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.basemap-group + .basemap-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #e3e8ee;
+}
+
 .basemap-option {
   display: flex;
   align-items: center;

@@ -166,10 +166,21 @@ export class TrailMap {
       'top-right',
     );
     map.addControl(
-      new BasemapControl(BASEMAPS, this.#basemap.id, (id) => {
-        const basemap = BASEMAPS.find((b) => b.id === id);
-        if (basemap) this.setBasemap(basemap);
-      }),
+      new BasemapControl(
+        BASEMAPS,
+        this.#basemap.id,
+        (id) => {
+          const basemap = BASEMAPS.find((b) => b.id === id);
+          if (basemap) this.setBasemap(basemap);
+        },
+        [
+          {
+            label: 'Relief et courbes de niveau',
+            checked: this.store.state.showRelief,
+            onChange: (checked) => this.store.set({ showRelief: checked }),
+          },
+        ],
+      ),
       'top-right',
     );
     map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');

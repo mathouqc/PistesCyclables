@@ -5,6 +5,7 @@ import './map/maplibreWorker';
 import { config } from './config';
 import { loadTrails } from './data/trails';
 import { BASEMAPS, getBasemap } from './map/basemaps';
+import { ReliefOverlay } from './map/ReliefOverlay';
 import { RouteOverlay } from './map/RouteOverlay';
 import { TRAILS_BOTTOM_LAYER, TrailMap } from './map/TrailMap';
 import { buildNetwork, findRoute, snapToNetwork, summarizeNetwork, type Network } from './routing/network';
@@ -13,6 +14,7 @@ import { createAppStore } from './state/store';
 import { Sidebar } from './ui/Sidebar';
 
 const BASEMAP_STORAGE_KEY = 'pistes-cyclables:basemap';
+const RELIEF_STORAGE_KEY = 'pistes-cyclables:relief';
 
 async function main(): Promise<void> {
   const mapContainer = document.getElementById('map')!;
@@ -33,6 +35,10 @@ async function main(): Promise<void> {
   status.hidden = true;
 
   const store = createAppStore();
+  store.set({ showRelief: readStorage(RELIEF_STORAGE_KEY) === 'true' });
+  store.subscribe((state, previous) => {
+    if (state.showRelief !== previous.showRelief) writeStorage(RELIEF_STORAGE_KEY, String(state.showRelief));
+  });
   const network = buildNetwork(dataset.segments.features, config.routing);
   logNetworkSummary(network);
   const planner = new RoutePlanner(store, network);
@@ -42,6 +48,7 @@ async function main(): Promise<void> {
     onBasemapChange: (basemap) => writeStorage(BASEMAP_STORAGE_KEY, basemap.id),
   });
   new RouteOverlay(trailMap.map, store, planner, TRAILS_BOTTOM_LAYER);
+  new ReliefOverlay(trailMap.map, store, () => trailMap.basemap.theme, TRAILS_BOTTOM_LAYER);
 
   new Sidebar(sidebarRoot, dataset, store, {
     onTrailActivate: (id) => {
