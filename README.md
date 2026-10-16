@@ -17,31 +17,42 @@ The site must be served over HTTP; opening `index.html` straight from disk (`fil
 
 ## Data
 
-The file `public/data/Pistes-cyclables-v2.geojson` is loaded at startup. Properties read (see `src/config.ts`):
+The file `public/data/Pistes-cyclables.geojson` is loaded at startup. Properties read (see `src/config.ts`):
 
 | Property | Role                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------ |
 | `ROUTE`  | Trail name, and grouping: features sharing the same value form a single trail (see below).             |
 | `TYPE`   | *Optional.* Type of bike path: `Piste cyclable` is drawn solid, any other type dashed, no type solid.  |
 | `ID`     | *Optional.* Segment id, used to point at segments in the routing diagnostics (browser console).       |
+| `SOURCE` | *Optional.* Dataset the segment is taken from: a key of `config.data.sources` (see below).             |
 
-`LONGUEUR` is not read: lengths are computed from the geometry. The solid types are listed in `config.data.solidTypes`.
+The solid types are listed in `config.data.solidTypes`.
 
 Supported geometries: `LineString` and `MultiLineString`, in WGS84.
 
 ### Source and licence
 
-`Pistes-cyclables-v2.geojson` is adapted (filtered and corrected) from the
-[Réseau cyclable](https://www.donneesquebec.ca/recherche/dataset/vque_24) dataset by Ville de Québec,
-published on Données Québec under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) licence.
-The modified file stays under CC BY 4.0. It is not an official Ville de Québec product and is not endorsed by the City.
-The credit shown on the map is set in `config.data.attribution`.
+`Pistes-cyclables.geojson` is adapted (filtered and corrected) from datasets published on Données Québec
+under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) licence, named by the `SOURCE` property:
+
+| `SOURCE` | Dataset                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `VDQ`    | [Réseau cyclable](https://www.donneesquebec.ca/recherche/dataset/vque_24), Ville de Québec                                       |
+| `LEVIS`  | [Piste cyclable](https://www.donneesquebec.ca/recherche/dataset/piste-cyclable-levis), Ville de Lévis                            |
+| `RQTT`   | [Référentiel québécois du transport terrestre](https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-du-transport-terrestre), Gouvernement du Québec (ministère des Ressources naturelles et des Forêts) |
+
+The modified file stays under CC BY 4.0. It is not an official product of these organizations and is not endorsed by them.
+
+The sources are listed in `config.data.sources`. From that list, the map's attribution credits every source found in the data
+(a source with no segment in the file is not credited), and a trail's details link to the datasets its segments come from.
+A `SOURCE` value missing from the list is reported in the browser console. Each source must be under the licence in
+`config.data.licence`: data under another licence, such as OpenStreetMap's ODbL, needs its own credit and terms.
 
 ## Structure
 
 ```
 src/
-  config.ts             Title, data URL, properties, color palette, routing settings
+  config.ts             Title, data URL and sources, properties, color palette, routing settings
   main.ts               Entry point: loads the data and wires everything together
   data/trails.ts        Parses the GeoJSON → Trail / segment model, label lines
   routing/network.ts    Routing graph, snapping a point to it, shortest route (A*), diagnostics

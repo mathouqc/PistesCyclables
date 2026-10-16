@@ -17,6 +17,8 @@ export interface SegmentProperties {
   lengthKm: number;
   /** Id of the feature in the source file, if any (see `config.data.idProperty`). */
   sourceId: string | number | null;
+  /** Source the segment is taken from, null when the data doesn't say (see `config.data.sourceProperty`). */
+  source: string | null;
   /** Type of bike path, null when the data doesn't say (see `config.data.typeProperty`). */
   type: string | null;
   /** Drawn with a dashed line (see `isDashedType`). */
@@ -52,6 +54,8 @@ export interface Trail {
   partCount: number;
   bbox: BBox2D;
   segmentIds: number[];
+  /** Sources of the trail's segments, by decreasing length (see `config.data.sources`). */
+  sources: string[];
 }
 
 export interface TrailDataset {
@@ -70,6 +74,8 @@ export interface TrailDataset {
   labels: FeatureCollection<MultiLineString, LabelProperties>;
   /** Distinct segment types found in the data, solid ones first. */
   types: string[];
+  /** Distinct sources found in the data and listed in `config.data.sources`, in the order of that list. */
+  sources: string[];
   bbox: BBox2D;
 }
 
@@ -94,6 +100,8 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
   const segments: SegmentFeature[] = [];
   /** Lines of each trail, indexed by trail id. */
   const trailLines: Position[][][] = [];
+  /** Length of each trail taken from each source, indexed by trail id. */
+  const trailSourceKm: Map<string, number>[] = [];
   const types = new Set<string>();
 
   source.features.forEach((feature, index) => {
@@ -110,6 +118,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     const type = String(props[config.data.typeProperty] ?? '').trim() || null;
     const rawId = props[config.data.idProperty];
     const sourceId = typeof rawId === 'string' || typeof rawId === 'number' ? rawId : null;
+    const source = String(props[config.data.sourceProperty] ?? '').trim() || null;
     if (type) types.add(type);
 
     let trail = trailByKey.get(key);
@@ -123,10 +132,12 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         partCount: 0,
         bbox: [Infinity, Infinity, -Infinity, -Infinity],
         segmentIds: [],
+        sources: [],
       };
       trails.push(trail);
       trailByKey.set(key, trail);
       trailLines.push([]);
+      trailSourceKm.push(new Map());
     }
 
     const lengthKm = turfLength(feature, { units: 'kilometers' });
@@ -140,6 +151,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         color: trail.color,
         lengthKm,
         sourceId,
+        source,
         type,
         dashed: isDashedType(type),
       },
@@ -152,10 +164,25 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     trail.lengthKm += lengthKm;
     trail.partCount += lines.length;
     trail.bbox = unionBbox(trail.bbox, turfBbox(segment));
+    if (source) {
+      const sourceKm = trailSourceKm[trail.id];
+      sourceKm.set(source, (sourceKm.get(source) ?? 0) + lengthKm);
+    }
   });
 
   if (trails.length === 0) {
     throw new Error('Le fichier ne contient aucun tracé (LineString ou MultiLineString).');
+  }
+
+  const sources = new Set<string>();
+  for (const trail of trails) {
+    trail.sources = [...trailSourceKm[trail.id]].sort((a, b) => b[1] - a[1]).map(([source]) => source);
+    trail.sources.forEach((source) => sources.add(source));
+  }
+  for (const source of sources) {
+    if (!config.data.sources[source]) {
+      console.warn(`Source "${source}" is missing from config.data.sources: it is neither credited nor linked`);
+    }
   }
 
   return {
@@ -177,6 +204,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     types: [...types].sort(
       (a, b) => Number(isDashedType(a)) - Number(isDashedType(b)) || a.localeCompare(b, 'fr'),
     ),
+    sources: Object.keys(config.data.sources).filter((source) => sources.has(source)),
     bbox: trails.map((t) => t.bbox).reduce(unionBbox),
   };
 }

@@ -77,7 +77,12 @@ async function main(): Promise<void> {
 /** Reports in the console how well the trails connect, to spot data problems (gaps, isolated segments). */
 function logNetworkSummary(network: Network): void {
   const { nodeCount, edgeCount, components, deadEnds } = summarizeNetwork(network);
-  const sourceId = (segmentId: number) => network.segments[segmentId].properties.sourceId ?? `#${segmentId}`;
+  // Source and id in that source (e.g. "VDQ 65"), else the index in the file.
+  const sourceId = (segmentId: number) => {
+    const { source, sourceId: id } = network.segments[segmentId].properties;
+    if (id === null) return `#${segmentId}`;
+    return source ? `${source} ${id}` : id;
+  };
   const listIds = (segmentIds: number[]) => {
     const shown = segmentIds.slice(0, 8).map(sourceId).join(', ');
     return segmentIds.length > 8 ? `${shown}, …` : shown;

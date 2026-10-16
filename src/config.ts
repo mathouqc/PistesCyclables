@@ -1,3 +1,35 @@
+/** A dataset the trails are taken from. */
+export interface DataSource {
+  /** Producer of the dataset, as credited. */
+  name: string;
+  /** Title of the dataset. */
+  dataset: string;
+  /** Page of the dataset. */
+  url: string;
+}
+
+/**
+ * Sources of the data, by value of `config.data.sourceProperty`. A source is credited in the map's attribution
+ * (required by its CC BY 4.0 licence) while the data holds one of its segments, and linked from the trail details.
+ */
+const sources: Partial<Record<string, DataSource>> = {
+  VDQ: {
+    name: 'Ville de Québec',
+    dataset: 'Réseau cyclable',
+    url: 'https://www.donneesquebec.ca/recherche/dataset/vque_24',
+  },
+  LEVIS: {
+    name: 'Ville de Lévis',
+    dataset: 'Piste cyclable',
+    url: 'https://www.donneesquebec.ca/recherche/dataset/piste-cyclable-levis',
+  },
+  RQTT: {
+    name: 'Gouvernement du Québec',
+    dataset: 'Référentiel québécois du transport terrestre',
+    url: 'https://www.donneesquebec.ca/recherche/dataset/referentiel-quebecois-du-transport-terrestre',
+  },
+};
+
 /** General application settings. */
 export const config = {
   title: 'Pistes cyclables',
@@ -5,11 +37,10 @@ export const config = {
 
   data: {
     /** GeoJSON file served from `public/`. */
-    url: `${import.meta.env.BASE_URL}data/Pistes-cyclables-v2.geojson`,
-    /** Credit shown in the map's attribution, required by the data's CC BY 4.0 licence. */
-    attribution:
-      'Réseau cyclable : <a href="https://www.donneesquebec.ca/recherche/dataset/vque_24" target="_blank">Ville de Québec</a>, ' +
-      '<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank">CC BY 4.0</a> (données filtrées et corrigées)',
+    url: `${import.meta.env.BASE_URL}data/Pistes-cyclables.geojson`,
+    sources,
+    /** Licence of every source, linked in the map's attribution. */
+    licence: { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/deed.fr' },
     /** Property holding a trail's name. */
     nameProperty: 'ROUTE',
     /**
@@ -21,6 +52,8 @@ export const config = {
     idProperty: 'ID',
     /** Optional property holding a segment's type of bike path. */
     typeProperty: 'TYPE',
+    /** Optional property naming the source a segment is taken from: a key of `config.data.sources`. */
+    sourceProperty: 'SOURCE',
     /** Types drawn with a solid line. Any other type is dashed; a segment without a type is solid. */
     solidTypes: ['Piste cyclable'],
   },

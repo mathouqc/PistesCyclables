@@ -222,6 +222,13 @@ export class Sidebar {
         { class: 'details__facts' },
         h('div', {}, h('dt', {}, 'Longueur'), h('dd', {}, formatKm(trail.lengthKm))),
         h('div', {}, h('dt', {}, 'Tronçons'), h('dd', {}, String(trail.partCount))),
+        trail.sources.length > 0 &&
+          h(
+            'div',
+            { class: 'details__fact--wide' },
+            h('dt', {}, trail.sources.length > 1 ? 'Sources des données' : 'Source des données'),
+            h('dd', { class: 'sources' }, ...trail.sources.map(sourceLink)),
+          ),
       ),
       focus,
     );
@@ -315,6 +322,19 @@ export class Sidebar {
     });
     return h('ol', { class: 'waypoints', 'aria-label': 'Points de passage' }, ...items);
   }
+}
+
+/** Link to the page of a source's dataset, opened in a new tab; the bare code when it's missing from `config.data.sources`. */
+function sourceLink(code: string): HTMLElement {
+  const source = config.data.sources[code];
+  if (!source) return h('span', {}, code);
+  return h(
+    'a',
+    { class: 'source-link', href: source.url, target: '_blank', rel: 'noopener', title: `Jeu de données « ${source.dataset} »` },
+    source.name,
+    icon(icons.external),
+    h('span', { class: 'visually-hidden' }, ' (nouvel onglet)'),
+  );
 }
 
 /** Solid or dashed line sample, as the segments of this type are drawn on the map. */

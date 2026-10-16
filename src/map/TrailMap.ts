@@ -185,7 +185,10 @@ export class TrailMap {
     );
     map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
     // Set on the control rather than on the trail source, so the credit stays even when no trail is drawn.
-    map.addControl(new AttributionControl({ compact: true, customAttribution: config.data.attribution }), 'bottom-right');
+    map.addControl(
+      new AttributionControl({ compact: true, customAttribution: sourcesAttribution(this.dataset.sources) }),
+      'bottom-right',
+    );
   }
 
   #addTrailLayers(): void {
@@ -391,4 +394,19 @@ export class TrailMap {
   #closePopup(): void {
     this.#popup?.remove();
   }
+}
+
+/** Credit for the map's attribution: the producer of each source, as their licence requires. */
+function sourcesAttribution(sources: string[]): string | undefined {
+  const link = (url: string, text: string) => `<a href="${url}" target="_blank">${text}</a>`;
+  const producers = sources.flatMap((code) => {
+    const source = config.data.sources[code];
+    return source ? [link(source.url, source.name)] : [];
+  });
+  if (producers.length === 0) return undefined;
+  const { licence } = config.data;
+  return (
+    `Réseau cyclable : ${new Intl.ListFormat('fr').format(producers)}, ` +
+    `${link(licence.url, licence.name)} (données filtrées et corrigées)`
+  );
 }
