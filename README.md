@@ -22,11 +22,12 @@ The file `public/data/Pistes-cyclables.geojson` is loaded at startup. Properties
 | Property | Role                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------ |
 | `ROUTE`  | Trail name, and grouping: features sharing the same value form a single trail (see below).             |
-| `TYPE`   | *Optional.* Type of bike path: `Piste cyclable` is drawn solid, any other type dashed, no type solid.  |
+| `TYPE`   | *Optional.* Type of bike path, which sets the segment's color on the map.                              |
 | `ID`     | *Optional.* Segment id, used to point at segments in the routing diagnostics (browser console).       |
 | `SOURCE` | *Optional.* Dataset the segment is taken from: a key of `config.data.sources` (see below).             |
 
-The solid types are listed in `config.data.solidTypes`.
+The color of each type is set in `config.data.typeColors`; any other type, and a segment without one,
+gets `config.data.otherTypeColor`. The types of `config.data.dashedTypes` (a ferry) are also drawn with long dashes.
 
 Supported geometries: `LineString` and `MultiLineString`, in WGS84.
 
@@ -64,7 +65,7 @@ src/
   map/basemaps.ts       Available basemaps
   map/controls.ts       Custom controls (basemap picker, overview, toggle buttons)
   map/maplibreWorker.ts Hooks up the MapLibre worker with Vite
-  ui/Sidebar.ts         Legend, list, search, sort, trail details and route panel
+  ui/Sidebar.ts         Color mode, legend, list, search, sort, trail details and route panel
   ui/icons.ts           Icon registry (imports the SVG files below)
   assets/icons/*.svg    UI icons
   styles/main.css
@@ -79,8 +80,11 @@ Each GeoJSON feature becomes a **segment** (with a numeric `id`, required by Map
 Segments are grouped into **trails** (`Trail`) by their `ROUTE` value (a feature without one forms its own trail).
 Hover, click and selection act on the whole trail.
 
-Segments stay separate on the map, so that each one can be solid or dashed according to its own type
-(data-driven `line-dasharray`; the casing underneath stays solid and shows through the gaps).
+On the map, each trail's segments of the same type are joined end to end into one feature (`lines` in
+`data/trails.ts`), which holds two colors: its type's (`config.data.typeColors`) and its trail's (`config.palette`).
+The **Couleurs** buttons of the sidebar pick which one the map draws (`AppState.colorBy`, remembered in the browser):
+by **Type**, the sidebar shows the type legend; by **Parcours**, the list shows each trail's color instead. Either way,
+a trail's own color marks it in its details and in the popups, and dashed types stay dashed.
 
 **Labels** use a separate source: each trail's segments are joined end to end into long lines
 (`joinLines` in `data/trails.ts`, going straight on through junctions), because a line label is placed

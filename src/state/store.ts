@@ -15,7 +15,12 @@ export interface AppState {
   routeLegs: readonly (Route | null)[];
   /** Hillshade and contour lines drawn over the basemap. */
   showRelief: boolean;
+  /** What the colors of the trail lines on the map tell apart. */
+  colorBy: ColorBy;
 }
+
+/** Trail lines colored by segment type (`config.data.typeColors`) or by trail (`config.palette`). */
+export type ColorBy = 'type' | 'trail';
 
 type Listener<S> = (state: Readonly<S>, previous: Readonly<S>) => void;
 
@@ -54,5 +59,6 @@ export function createAppStore(): Store<AppState> {
     waypoints: [],
     routeLegs: [],
     showRelief: false,
+    colorBy: 'type',
   });
 }

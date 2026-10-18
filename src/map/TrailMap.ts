@@ -13,7 +13,7 @@ import {
 } from 'maplibre-gl';
 import { config } from '../config';
 import type { Trail, TrailDataset, TrailId } from '../data/trails';
-import type { AppState, Store } from '../state/store';
+import type { AppState, ColorBy, Store } from '../state/store';
 import { BASEMAPS, LABEL_FONT, type Basemap } from './basemaps';
 import { BasemapControl, ButtonControl } from './controls';
 import { h } from '../ui/dom';
@@ -41,16 +41,66 @@ const FIT_PADDING = 48;
 
 const isHovered: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false];
 const isDashed: ExpressionSpecification = ['boolean', ['get', 'dashed'], false];
+
+/** Widths (px) of the trail lines and of their casing at the zooms of `WIDTH_ZOOMS`, interpolated in between. */
+const WIDTH_ZOOMS = [9, 14, 18];
+const WIDTHS = {
+  line: [2, 4, 9],
+  lineHovered: [3.5, 6, 12],
+  casing: [3.5, 7, 14],
+  casingHovered: [6, 10, 18],
+  selectedLine: [4, 7, 14],
+  selectedCasing: [7, 12, 20],
+};
+
 /**
- * Dashed segments (see `isDashedType`); the casing stays solid and shows through the gaps.
- * Lengths are in line widths, and the round caps add half a width to each end of a dash: [2, 2] draws
- * 3-width dashes and 1-width gaps, lost on the thin lines of low zooms, hence the shorter dashes there.
+ * Dashes of the dashed types (see `isDashedType`), from each zoom on (MapLibre switches patterns at whole zooms).
+ * Lengths are in line widths, and the round caps add half a width to each end of a dash: [4, 4] draws 5-width dashes
+ * and 3-width gaps. A line halves in length at each zoom out while its width barely changes: shorter dashes at low
+ * zooms keep a few of them along a short line, like the ferry's crossing.
  */
-const dashArray: ExpressionSpecification = [
-  'step', ['zoom'],
-  ['case', isDashed, ['literal', [1, 3]], ['literal', [1, 0]]],
-  14, ['case', isDashed, ['literal', [2, 2]], ['literal', [1, 0]]],
+const DASHES: readonly { zoom: number; pattern: number[] }[] = [
+  { zoom: 0, pattern: [1, 3] },
+  { zoom: 11, pattern: [2, 4] },
+  { zoom: 13, pattern: [4, 4] },
 ];
+/**
+ * The casing of a dashed line is dashed too, with the same pattern in pixels: each dash is outlined, and the basemap
+ * shows through the gaps, 2 line widths shorter than the pattern's. Dash lengths being in line widths, the casing's
+ * dashes only line up with the line's while its width stays proportional to the line's: this ratio, instead of the
+ * casing widths of `WIDTHS`. The casing's patterns are those of `DASHES` divided by it, whose total lengths must be
+ * whole numbers: MapLibre stores the length of a data-driven dash pattern as an integer, which would shorten the
+ * casing's and make its dashes drift.
+ */
+const DASHED_CASING_RATIO = 2;
+const SOLID: ExpressionSpecification = ['literal', [1, 0]];
+
+/** Dash pattern of the lines by zoom: that of `DASHES` for the dashed types, each length divided by `ratio`. */
+function dashArray(ratio: number): ExpressionSpecification {
+  const dashes = (pattern: number[]): ExpressionSpecification =>
+    ['case', isDashed, ['literal', pattern.map((length) => length / ratio)], SOLID];
+  const [first, ...next] = DASHES;
+  return ['step', ['zoom'], dashes(first.pattern), ...next.flatMap(({ zoom, pattern }) => [zoom, dashes(pattern)])];
+}
+
+const lineDashArray = dashArray(1);
+const casingDashArray = dashArray(DASHED_CASING_RATIO);
+
+/** Width interpolated over the zoom, from the width at each zoom of `WIDTH_ZOOMS`. */
+function widthByZoom(width: (index: number) => number | ExpressionSpecification): ExpressionSpecification {
+  return ['interpolate', ['linear'], ['zoom'], ...WIDTH_ZOOMS.flatMap((zoom, index) => [zoom, width(index)])];
+}
+
+/** Width of the casing around a line: proportional to the line's when dashed (see `DASHED_CASING_RATIO`). */
+function casingWidth(line: number, casing: number): ExpressionSpecification {
+  return ['case', isDashed, line * DASHED_CASING_RATIO, casing];
+}
+
+/** Color of the trail lines: that of their segment type, or of their trail. */
+function lineColor(colorBy: ColorBy): ExpressionSpecification {
+  return ['get', colorBy === 'type' ? 'typeColor' : 'trailColor'];
+}
+
 const NO_SELECTION = -1;
 
 export interface TrailMapOptions {
@@ -104,6 +154,7 @@ export class TrailMap {
         this.#applySelection(state.selectedTrailId);
         if (state.selectedTrailId !== this.#popupTrailId) this.#closePopup();
       }
+      if (state.colorBy !== previous.colorBy) this.#applyColorBy(state.colorBy);
       if (state.editingRoute !== previous.editingRoute) {
         this.#updateCursor();
         // A double click adds two waypoints: don't also zoom.
@@ -195,7 +246,8 @@ export class TrailMap {
     const map = this.map;
     const { casing, labelText, labelHalo } = this.#basemap.theme;
 
-    // Feature state (hover) is per trail: shared by its solid and dashed lines.
+    // Feature state (hover) is per trail: shared by its lines of every type.
+    // Lines are colored by segment type or by trail (`AppState.colorBy`): each line holds both colors.
     map.addSource(SOURCE, { type: 'geojson', data: this.dataset.lines, promoteId: 'trailId' });
     map.addSource(LABEL_SOURCE, { type: 'geojson', data: this.dataset.labels });
 
@@ -214,8 +266,13 @@ export class TrailMap {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': casing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['case', isHovered, 6, 3.5], 14, ['case', isHovered, 10, 7], 18, ['case', isHovered, 18, 14]],
+          'line-width': widthByZoom((i) => [
+            'case', isHovered,
+            casingWidth(WIDTHS.lineHovered[i], WIDTHS.casingHovered[i]),
+            casingWidth(WIDTHS.line[i], WIDTHS.casing[i]),
+          ]),
           'line-opacity': 1,
+          'line-dasharray': casingDashArray,
         },
       },
       beforeId,
@@ -227,10 +284,10 @@ export class TrailMap {
         source: SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, ['case', isHovered, 3.5, 2], 14, ['case', isHovered, 6, 4], 18, ['case', isHovered, 12, 9]],
+          'line-color': lineColor(this.store.state.colorBy),
+          'line-width': widthByZoom((i) => ['case', isHovered, WIDTHS.lineHovered[i], WIDTHS.line[i]]),
           'line-opacity': 1,
-          'line-dasharray': dashArray,
+          'line-dasharray': lineDashArray,
         },
       },
       beforeId,
@@ -246,7 +303,8 @@ export class TrailMap {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': casing,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 7, 14, 12, 18, 20],
+          'line-width': widthByZoom((i) => casingWidth(WIDTHS.selectedLine[i], WIDTHS.selectedCasing[i])),
+          'line-dasharray': casingDashArray,
         },
       },
       beforeId,
@@ -259,9 +317,9 @@ export class TrailMap {
         filter: ['==', ['get', 'trailId'], NO_SELECTION],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 4, 14, 7, 18, 14],
-          'line-dasharray': dashArray,
+          'line-color': lineColor(this.store.state.colorBy),
+          'line-width': widthByZoom((i) => WIDTHS.selectedLine[i]),
+          'line-dasharray': lineDashArray,
         },
       },
       beforeId,
@@ -301,6 +359,12 @@ export class TrailMap {
     this.map.getCanvas().style.cursor = editingRoute ? 'crosshair' : hoveredTrailId === null ? '' : 'pointer';
   }
 
+  #applyColorBy(colorBy: ColorBy): void {
+    if (!this.map.getLayer(LAYER.line)) return;
+    this.map.setPaintProperty(LAYER.line, 'line-color', lineColor(colorBy));
+    this.map.setPaintProperty(LAYER.selectedLine, 'line-color', lineColor(colorBy));
+  }
+
   #applySelection(selected: TrailId | null): void {
     const map = this.map;
     if (!map.getLayer(LAYER.line)) return;
@@ -309,7 +373,8 @@ export class TrailMap {
     map.setFilter(LAYER.selectedCasing, filter);
     map.setFilter(LAYER.selectedLine, filter);
 
-    const opacity = selected === null ? 1 : DIMMED_OPACITY;
+    // The selected trail is drawn by its own layers only: dimmed underneath, its dashes would show through their gaps.
+    const opacity: number | ExpressionSpecification = selected === null ? 1 : ['case', filter, 0, DIMMED_OPACITY];
     map.setPaintProperty(LAYER.line, 'line-opacity', opacity);
     map.setPaintProperty(LAYER.casing, 'line-opacity', opacity);
     map.setPaintProperty(

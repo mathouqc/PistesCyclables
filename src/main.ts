@@ -15,6 +15,7 @@ import { Sidebar } from './ui/Sidebar';
 
 const BASEMAP_STORAGE_KEY = 'pistes-cyclables:basemap';
 const RELIEF_STORAGE_KEY = 'pistes-cyclables:relief';
+const COLOR_BY_STORAGE_KEY = 'pistes-cyclables:color-by';
 
 async function main(): Promise<void> {
   const mapContainer = document.getElementById('map')!;
@@ -35,9 +36,14 @@ async function main(): Promise<void> {
   status.hidden = true;
 
   const store = createAppStore();
-  store.set({ showRelief: readStorage(RELIEF_STORAGE_KEY) === 'true' });
+  store.set({
+    showRelief: readStorage(RELIEF_STORAGE_KEY) === 'true',
+    // Without types in the data, the lines can only be colored by trail.
+    colorBy: readStorage(COLOR_BY_STORAGE_KEY) === 'trail' || dataset.types.length === 0 ? 'trail' : 'type',
+  });
   store.subscribe((state, previous) => {
     if (state.showRelief !== previous.showRelief) writeStorage(RELIEF_STORAGE_KEY, String(state.showRelief));
+    if (state.colorBy !== previous.colorBy) writeStorage(COLOR_BY_STORAGE_KEY, state.colorBy);
   });
   const network = buildNetwork(dataset.segments.features, config.routing);
   logNetworkSummary(network);

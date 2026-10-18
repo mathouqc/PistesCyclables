@@ -286,6 +286,41 @@ select {
   height: 14px;
 }
 
+/* What the colors of the map's lines tell apart: segment types or trails */
+.color-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.color-by__option {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.color-by__option:first-of-type {
+  border-radius: 8px 0 0 8px;
+}
+
+.color-by__option:last-of-type {
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.color-by__option:hover {
+  background: var(--hover);
+}
+
+.color-by__option[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Legend of the segment types */
 .legend {
   display: flex;
@@ -304,18 +339,18 @@ select {
   gap: 8px;
 }
 
-/* Matches the map: solid for bike paths, dashed for the other types. */
+/* Matches the map, where segments are colored by type (and the ferry dashed). */
 .line-sample {
   display: inline-block;
   flex: none;
   width: 24px;
   height: 4px;
   border-radius: 2px;
-  background: var(--text);
+  background: var(--sample);
 }
 
 .line-sample--dashed {
-  background: repeating-linear-gradient(90deg, var(--text) 0 6px, transparent 6px 10px);
+  background: repeating-linear-gradient(90deg, var(--sample) 0 8px, transparent 8px 12px);
 }
 
 /* Route panel */
@@ -489,6 +524,12 @@ select {
   text-align: center;
 }
 
+/* While the map colors the lines by type, the list doesn't show the trails' colors. */
+.sidebar[data-color-by='type'] .trail-item__swatch {
+  display: none;
+}
+
+/* A trail's own color, in the popups and the list: a dot, not to be taken for a line sample. */
 .swatch {
   display: inline-block;
   flex: none;
@@ -497,12 +538,6 @@ select {
   border-radius: 50%;
   background: var(--swatch);
   box-shadow: 0 0 0 2px var(--bg);
-}
-
-.swatch--line {
-  width: 18px;
-  height: 6px;
-  border-radius: 3px;
 }
 
 /* Buttons */

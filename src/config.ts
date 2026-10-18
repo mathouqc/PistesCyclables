@@ -30,6 +30,19 @@ const sources: Partial<Record<string, DataSource>> = {
   },
 };
 
+/**
+ * Color of the segments of each type (value of `config.data.typeProperty`) on the map, in the order of the legend.
+ * Any other type, and a segment without a type, is drawn with `config.data.otherTypeColor`.
+ */
+const typeColors: Partial<Record<string, string>> = {
+  // A bluish green, and a brown darker than it: they stay apart with a red-green color deficiency.
+  'Piste cyclable': '#008458',
+  'Bande cyclable': '#cec01f',
+  'Chaussée désignée': '#92400e',
+  // Lighter than the route planner's blue (`routing.color`), drawn wide under the trails.
+  Traversier: '#0ea5e9',
+};
+
 /** General application settings. */
 export const config = {
   title: 'Pistes cyclables',
@@ -54,8 +67,10 @@ export const config = {
     typeProperty: 'TYPE',
     /** Optional property naming the source a segment is taken from: a key of `config.data.sources`. */
     sourceProperty: 'SOURCE',
-    /** Types drawn with a solid line. Any other type is dashed; a segment without a type is solid. */
-    solidTypes: ['Piste cyclable'],
+    typeColors,
+    otherTypeColor: '#78716c',
+    /** Types drawn with long dashes, in addition to their color: a ferry, as maps usually draw one. */
+    dashedTypes: ['Traversier'],
   },
 
   routing: {
@@ -93,7 +108,10 @@ export const config = {
     },
   },
 
-  /** Colors assigned to trails, in file order. */
+  /**
+   * Colors assigned to trails, in file order: they mark a trail in its details and in the popups.
+   * On the map, segments are colored by type instead (see `typeColors`).
+   */
   palette: [
     '#e41a1c',
     '#377eb8',

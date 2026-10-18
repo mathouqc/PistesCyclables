@@ -1,12 +1,17 @@
-import { isDashedType, type Trail, type TrailDataset, type TrailId } from '../data/trails';
+import { isDashedType, typeColor, type Trail, type TrailDataset, type TrailId } from '../data/trails';
 import { joinRoutes } from '../routing/network';
-import type { AppState, Store } from '../state/store';
+import type { AppState, ColorBy, Store } from '../state/store';
 import { config } from '../config';
 import { h, icon } from './dom';
 import { formatKm, normalizeText, waypointLetter, waypointRole } from './format';
 import { icons } from './icons';
 
 type SortKey = 'name' | 'length';
+
+const COLOR_BY_OPTIONS: [ColorBy, string][] = [
+  ['type', 'Type'],
+  ['trail', 'Parcours'],
+];
 
 export interface SidebarCallbacks {
   /** The user picked a trail in the list. */
@@ -31,6 +36,9 @@ export class Sidebar {
   #route: HTMLElement;
   #search: HTMLInputElement;
   #sort: SortKey = 'name';
+  /** Legend of the segment types, shown while the map colors the lines by type; null when the data has no types. */
+  #legend: HTMLUListElement | null = null;
+  #colorByButtons = new Map<ColorBy, HTMLButtonElement>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -53,6 +61,7 @@ export class Sidebar {
 
     this.#render();
     this.#renderList();
+    this.#syncColorBy(store.state.colorBy);
     this.#bindEvents();
   }
 
@@ -85,6 +94,27 @@ export class Sidebar {
       this.#renderList();
     });
 
+    // Without types, the lines can only be colored by trail.
+    const hasTypes = this.dataset.types.length > 0;
+    if (hasTypes) {
+      this.#legend = h(
+        'ul',
+        { class: 'legend', 'aria-label': 'Légende' },
+        ...this.dataset.types.map((type) => h('li', { class: 'legend__item' }, lineSample(type), type)),
+      );
+    }
+    const colorBy = h(
+      'div',
+      { class: 'color-by', role: 'group', 'aria-labelledby': 'color-by-label' },
+      h('span', { class: 'color-by__label', id: 'color-by-label' }, 'Couleurs'),
+      ...COLOR_BY_OPTIONS.map(([value, label]) => {
+        const button = h('button', { type: 'button', class: 'color-by__option', 'aria-pressed': 'false' }, label);
+        button.addEventListener('click', () => this.store.set({ colorBy: value }));
+        this.#colorByButtons.set(value, button);
+        return button;
+      }),
+    );
+
     this.root.replaceChildren(
       h(
         'header',
@@ -107,12 +137,8 @@ export class Sidebar {
           h('div', { class: 'stat' }, h('span', { class: 'stat__value' }, String(count)), h('span', { class: 'stat__label' }, count > 1 ? 'pistes' : 'piste')),
           h('div', { class: 'stat' }, h('span', { class: 'stat__value' }, formatKm(totalKm)), h('span', { class: 'stat__label' }, 'au total')),
         ),
-        this.dataset.types.length > 0 &&
-          h(
-            'ul',
-            { class: 'legend', 'aria-label': 'Légende' },
-            ...this.dataset.types.map((type) => h('li', { class: 'legend__item' }, lineSample(type), type)),
-          ),
+        hasTypes && colorBy,
+        this.#legend,
         this.#route,
         this.#details,
         h(
@@ -146,7 +172,8 @@ export class Sidebar {
     const button = h(
       'button',
       { type: 'button', class: 'trail-item', 'data-trail-id': trail.id, 'aria-pressed': 'false' },
-      h('span', { class: 'swatch swatch--line', style: `--swatch: ${trail.color}` }),
+      // Shown while the map colors the lines by trail: the list is then the legend.
+      h('span', { class: 'swatch trail-item__swatch', style: `--swatch: ${trail.color}` }),
       h('span', { class: 'trail-item__name' }, trail.name),
       h('span', { class: 'trail-item__length' }, formatKm(trail.lengthKm)),
     );
@@ -160,6 +187,7 @@ export class Sidebar {
     this.#search.addEventListener('input', () => this.#applyFilter());
     this.store.subscribe((state, previous) => {
       this.#syncState(state);
+      if (state.colorBy !== previous.colorBy) this.#syncColorBy(state.colorBy);
       if (state.selectedTrailId !== previous.selectedTrailId) {
         this.#renderDetails(state.selectedTrailId);
         if (state.selectedTrailId !== null) {
@@ -192,6 +220,13 @@ export class Sidebar {
       button.classList.toggle('is-hovered', id === state.hoveredTrailId);
       button.setAttribute('aria-pressed', String(id === state.selectedTrailId));
     }
+  }
+
+  /** The legend of the map's colors: the type legend, or the swatches of the list (see `.trail-item__swatch`). */
+  #syncColorBy(colorBy: ColorBy): void {
+    this.root.dataset.colorBy = colorBy;
+    if (this.#legend) this.#legend.hidden = colorBy !== 'type';
+    for (const [value, button] of this.#colorByButtons) button.setAttribute('aria-pressed', String(value === colorBy));
   }
 
   #renderDetails(id: TrailId | null): void {
@@ -337,7 +372,11 @@ function sourceLink(code: string): HTMLElement {
   );
 }
 
-/** Solid or dashed line sample, as the segments of this type are drawn on the map. */
+/** Line sample in the color of the segments of this type on the map, solid or dashed like them. */
 function lineSample(type: string | null): HTMLSpanElement {
-  return h('span', { class: `line-sample${isDashedType(type) ? ' line-sample--dashed' : ''}`, 'aria-hidden': 'true' });
+  return h('span', {
+    class: `line-sample${isDashedType(type) ? ' line-sample--dashed' : ''}`,
+    style: `--sample: ${typeColor(type)}`,
+    'aria-hidden': 'true',
+  });
 }

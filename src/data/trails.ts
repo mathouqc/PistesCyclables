@@ -21,8 +21,6 @@ export interface SegmentProperties {
   source: string | null;
   /** Type of bike path, null when the data doesn't say (see `config.data.typeProperty`). */
   type: string | null;
-  /** Drawn with a dashed line (see `isDashedType`). */
-  dashed: boolean;
 }
 
 /** A segment is a feature of the source GeoJSON, with a numeric id (required by `feature-state`). */
@@ -35,7 +33,11 @@ export interface SegmentCollection extends FeatureCollection<LineGeometry, Segme
 
 export interface LineProperties {
   trailId: TrailId;
-  color: string;
+  type: string | null;
+  /** Color of the type (see `typeColor`) and of the trail: the map draws one or the other (see `AppState.colorBy`). */
+  typeColor: string;
+  trailColor: string;
+  /** Drawn with long dashes (see `isDashedType`). */
   dashed: boolean;
 }
 
@@ -63,8 +65,9 @@ export interface TrailDataset {
   byId: Map<TrailId, Trail>;
   segments: SegmentCollection;
   /**
-   * Lines drawn on the map: one feature per trail and line style, whose segments are joined end to end.
-   * A dash pattern restarts at the start of every feature, so drawn segment by segment it is lost on short segments.
+   * Lines drawn on the map: one feature per trail and segment type, whose segments are joined end to end.
+   * Drawn segment by segment, the round caps would overlap at every segment end, which shows while the line is dimmed,
+   * and a dash pattern, which restarts at the start of every feature, would be lost on short segments.
    */
   lines: FeatureCollection<MultiLineString, LineProperties>;
   /**
@@ -72,18 +75,31 @@ export interface TrailDataset {
    * long enough to hold the trail's name (a label is placed on each line separately).
    */
   labels: FeatureCollection<MultiLineString, LabelProperties>;
-  /** Distinct segment types found in the data, solid ones first. */
+  /** Distinct segment types found in the data, those of `config.data.typeColors` first, in its order. */
   types: string[];
   /** Distinct sources found in the data and listed in `config.data.sources`, in the order of that list. */
   sources: string[];
   bbox: BBox2D;
 }
 
-const SOLID_TYPES: readonly string[] = config.data.solidTypes;
+const COLORED_TYPES = Object.keys(config.data.typeColors);
 
-/** A segment is dashed when it has a type, other than the solid ones of `config.data.solidTypes`. */
+/** Color of the segments of a type on the map (see `config.data.typeColors`). */
+export function typeColor(type: string | null): string {
+  return (type !== null && config.data.typeColors[type]) || config.data.otherTypeColor;
+}
+
+const DASHED_TYPES: readonly string[] = config.data.dashedTypes;
+
+/** A segment is drawn with long dashes when its type is one of `config.data.dashedTypes`. */
 export function isDashedType(type: string | null): boolean {
-  return type !== null && !SOLID_TYPES.includes(type);
+  return type !== null && DASHED_TYPES.includes(type);
+}
+
+/** Position of a type in the legend: those of `config.data.typeColors` in its order, then the others. */
+function typeRank(type: string): number {
+  const index = COLORED_TYPES.indexOf(type);
+  return index === -1 ? COLORED_TYPES.length : index;
 }
 
 export async function loadTrails(url: string): Promise<TrailDataset> {
@@ -153,7 +169,6 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         sourceId,
         source,
         type,
-        dashed: isDashedType(type),
       },
     };
 
@@ -191,7 +206,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     segments: { type: 'FeatureCollection', features: segments },
     lines: {
       type: 'FeatureCollection',
-      features: trails.flatMap((trail) => styledLines(trail, segments)),
+      features: trails.flatMap((trail) => typedLines(trail, segments)),
     },
     labels: {
       type: 'FeatureCollection',
@@ -201,9 +216,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         properties: { trailId: trail.id, name: trail.name },
       })),
     },
-    types: [...types].sort(
-      (a, b) => Number(isDashedType(a)) - Number(isDashedType(b)) || a.localeCompare(b, 'fr'),
-    ),
+    types: [...types].sort((a, b) => typeRank(a) - typeRank(b) || a.localeCompare(b, 'fr')),
     sources: Object.keys(config.data.sources).filter((source) => sources.has(source)),
     bbox: trails.map((t) => t.bbox).reduce(unionBbox),
   };
@@ -214,20 +227,24 @@ export function lineParts(geometry: LineGeometry): Position[][] {
   return geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates;
 }
 
-/** A trail's segments joined end to end, one feature per line style (solid, dashed) found in the trail. */
-function styledLines(trail: Trail, segments: SegmentFeature[]): Feature<MultiLineString, LineProperties>[] {
-  return [false, true].flatMap((dashed) => {
-    const lines = trail.segmentIds
-      .map((id) => segments[id])
-      .filter((segment) => segment.properties.dashed === dashed)
-      .flatMap((segment) => lineParts(segment.geometry));
-    if (lines.length === 0) return [];
-    return [{
-      type: 'Feature',
-      geometry: { type: 'MultiLineString', coordinates: joinLines(lines) },
-      properties: { trailId: trail.id, color: trail.color, dashed },
-    }];
-  });
+/** A trail's segments joined end to end, one feature per segment type found in the trail. */
+function typedLines(trail: Trail, segments: SegmentFeature[]): Feature<MultiLineString, LineProperties>[] {
+  const linesByType = new Map<string | null, Position[][]>();
+  for (const id of trail.segmentIds) {
+    const { geometry, properties } = segments[id];
+    linesByType.set(properties.type, [...(linesByType.get(properties.type) ?? []), ...lineParts(geometry)]);
+  }
+  return [...linesByType].map(([type, lines]) => ({
+    type: 'Feature',
+    geometry: { type: 'MultiLineString', coordinates: joinLines(lines) },
+    properties: {
+      trailId: trail.id,
+      type,
+      typeColor: typeColor(type),
+      trailColor: trail.color,
+      dashed: isDashedType(type),
+    },
+  }));
 }
 
 /** Sharpest turn (degrees) with which a joined line goes on through a junction. */
