@@ -1,7 +1,7 @@
 import type { MultiLineString } from 'geojson';
 import turfDistance from '@turf/distance';
 import nearestPointOnLine from '@turf/nearest-point-on-line';
-import { lineParts, type SegmentFeature } from '../data/trails';
+import { lineParts, longestFirst, type LengthByType, type SegmentFeature } from '../data/trails';
 
 export type LngLat = [lng: number, lat: number];
 
@@ -58,8 +58,7 @@ export interface Route {
   lengthKm: number;
   /** Segments used, in travel order. */
   segmentIds: number[];
-  /** Distance per segment type, longest first (`type` is null for segments without a type). */
-  lengthKmByType: { type: string | null; lengthKm: number }[];
+  lengthKmByType: LengthByType;
 }
 
 export interface NetworkSummary {
@@ -287,10 +286,6 @@ export function joinRoutes(routes: readonly Route[]): Route {
     segmentIds,
     lengthKmByType: longestFirst(kmByType),
   };
-}
-
-function longestFirst(kmByType: Map<string | null, number>): Route['lengthKmByType'] {
-  return [...kmByType].map(([type, lengthKm]) => ({ type, lengthKm })).sort((a, b) => b.lengthKm - a.lengthKm);
 }
 
 export function summarizeNetwork(network: Network): NetworkSummary {

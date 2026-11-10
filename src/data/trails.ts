@@ -46,14 +46,16 @@ export interface LabelProperties {
   name: string;
 }
 
+/** Length per segment type, longest first (`type` is null for segments without a type). */
+export type LengthByType = { type: string | null; lengthKm: number }[];
+
 /** A trail groups one or more segments. */
 export interface Trail {
   id: TrailId;
   name: string;
   color: string;
   lengthKm: number;
-  /** Number of continuous lines (a MultiLineString counts as several). */
-  partCount: number;
+  lengthKmByType: LengthByType;
   bbox: BBox2D;
   segmentIds: number[];
   /** Sources of the trail's segments, by decreasing length (see `config.data.sources`). */
@@ -118,6 +120,8 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
   const trailLines: Position[][][] = [];
   /** Length of each trail taken from each source, indexed by trail id. */
   const trailSourceKm: Map<string, number>[] = [];
+  /** Length of each trail of each segment type, indexed by trail id. */
+  const trailTypeKm: Map<string | null, number>[] = [];
   const types = new Set<string>();
 
   source.features.forEach((feature, index) => {
@@ -145,7 +149,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
         name,
         color: config.palette[id % config.palette.length],
         lengthKm: 0,
-        partCount: 0,
+        lengthKmByType: [],
         bbox: [Infinity, Infinity, -Infinity, -Infinity],
         segmentIds: [],
         sources: [],
@@ -154,6 +158,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
       trailByKey.set(key, trail);
       trailLines.push([]);
       trailSourceKm.push(new Map());
+      trailTypeKm.push(new Map());
     }
 
     const lengthKm = turfLength(feature, { units: 'kilometers' });
@@ -177,7 +182,8 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     trailLines[trail.id].push(...lines);
     trail.segmentIds.push(segment.id);
     trail.lengthKm += lengthKm;
-    trail.partCount += lines.length;
+    const typeKm = trailTypeKm[trail.id];
+    typeKm.set(type, (typeKm.get(type) ?? 0) + lengthKm);
     trail.bbox = unionBbox(trail.bbox, turfBbox(segment));
     if (source) {
       const sourceKm = trailSourceKm[trail.id];
@@ -191,6 +197,7 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
 
   const sources = new Set<string>();
   for (const trail of trails) {
+    trail.lengthKmByType = longestFirst(trailTypeKm[trail.id]);
     trail.sources = [...trailSourceKm[trail.id]].sort((a, b) => b[1] - a[1]).map(([source]) => source);
     trail.sources.forEach((source) => sources.add(source));
   }
@@ -220,6 +227,10 @@ export function buildDataset(source: FeatureCollection): TrailDataset {
     sources: Object.keys(config.data.sources).filter((source) => sources.has(source)),
     bbox: trails.map((t) => t.bbox).reduce(unionBbox),
   };
+}
+
+export function longestFirst(kmByType: Map<string | null, number>): LengthByType {
+  return [...kmByType].map(([type, lengthKm]) => ({ type, lengthKm })).sort((a, b) => b.lengthKm - a.lengthKm);
 }
 
 /** The continuous lines of a geometry. */

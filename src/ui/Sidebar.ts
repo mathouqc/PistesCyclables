@@ -1,12 +1,10 @@
-import { isDashedType, typeColor, type Trail, type TrailDataset, type TrailId } from '../data/trails';
+import { isDashedType, typeColor, type LengthByType, type Trail, type TrailDataset, type TrailId } from '../data/trails';
 import { joinRoutes } from '../routing/network';
 import type { AppState, ColorBy, Store } from '../state/store';
 import { config } from '../config';
 import { h, icon } from './dom';
-import { formatKm, normalizeText, waypointLetter, waypointRole } from './format';
+import { formatKm, waypointLetter, waypointRole } from './format';
 import { icons } from './icons';
-
-type SortKey = 'name' | 'length';
 
 const COLOR_BY_OPTIONS: [ColorBy, string][] = [
   ['type', 'Type'],
@@ -29,13 +27,10 @@ export interface SidebarCallbacks {
 }
 
 export class Sidebar {
-  #items = new Map<TrailId, { li: HTMLLIElement; button: HTMLButtonElement; searchText: string }>();
+  #items = new Map<TrailId, { li: HTMLLIElement; button: HTMLButtonElement }>();
   #list: HTMLUListElement;
-  #empty: HTMLParagraphElement;
   #details: HTMLElement;
   #route: HTMLElement;
-  #search: HTMLInputElement;
-  #sort: SortKey = 'name';
   /** Legend of the segment types, shown while the map colors the lines by type; null when the data has no types. */
   #legend: HTMLUListElement | null = null;
   #colorByButtons = new Map<ColorBy, HTMLButtonElement>();
@@ -46,15 +41,7 @@ export class Sidebar {
     private readonly store: Store<AppState>,
     private readonly callbacks: SidebarCallbacks,
   ) {
-    this.#search = h('input', {
-      type: 'search',
-      class: 'search__input',
-      placeholder: 'Rechercher…',
-      'aria-label': 'Rechercher une piste',
-      autocomplete: 'off',
-    });
     this.#list = h('ul', { class: 'trail-list', 'aria-label': 'Liste des pistes' });
-    this.#empty = h('p', { class: 'trail-list__empty', hidden: true }, 'Aucune piste ne correspond à la recherche.');
     this.#details = h('section', { class: 'details', 'aria-live': 'polite', hidden: true });
     this.#route = h('section', { class: 'details', 'aria-live': 'polite', hidden: true });
     this.#route.style.setProperty('--trail-color', config.routing.color);
@@ -83,17 +70,6 @@ export class Sidebar {
       toggle.setAttribute('aria-expanded', String(!collapsed));
     });
 
-    const sortSelect = h(
-      'select',
-      { class: 'sort__select', 'aria-label': 'Trier les pistes' },
-      h('option', { value: 'name' }, 'Nom'),
-      h('option', { value: 'length' }, 'Longueur'),
-    );
-    sortSelect.addEventListener('change', () => {
-      this.#sort = sortSelect.value as SortKey;
-      this.#renderList();
-    });
-
     // Without types, the lines can only be colored by trail.
     const hasTypes = this.dataset.types.length > 0;
     if (hasTypes) {
@@ -107,12 +83,16 @@ export class Sidebar {
       'div',
       { class: 'color-by', role: 'group', 'aria-labelledby': 'color-by-label' },
       h('span', { class: 'color-by__label', id: 'color-by-label' }, 'Couleurs'),
-      ...COLOR_BY_OPTIONS.map(([value, label]) => {
-        const button = h('button', { type: 'button', class: 'color-by__option', 'aria-pressed': 'false' }, label);
-        button.addEventListener('click', () => this.store.set({ colorBy: value }));
-        this.#colorByButtons.set(value, button);
-        return button;
-      }),
+      h(
+        'div',
+        { class: 'color-by__options' },
+        ...COLOR_BY_OPTIONS.map(([value, label]) => {
+          const button = h('button', { type: 'button', class: 'color-by__option', 'aria-pressed': 'false' }, label);
+          button.addEventListener('click', () => this.store.set({ colorBy: value }));
+          this.#colorByButtons.set(value, button);
+          return button;
+        }),
+      ),
     );
 
     this.root.replaceChildren(
@@ -141,30 +121,15 @@ export class Sidebar {
         this.#legend,
         this.#route,
         this.#details,
-        h(
-          'div',
-          { class: 'list-tools' },
-          h('label', { class: 'search' }, icon(icons.search), this.#search),
-          h('label', { class: 'sort' }, h('span', {}, 'Trier'), sortSelect),
-        ),
         this.#list,
-        this.#empty,
       ),
     );
   }
 
   #renderList(): void {
-    const trails = [...this.dataset.trails].sort(
-      this.#sort === 'length'
-        ? (a, b) => b.lengthKm - a.lengthKm
-        : (a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }),
-    );
-
-    if (this.#items.size === 0) {
-      for (const trail of trails) this.#items.set(trail.id, this.#createItem(trail));
-    }
+    const trails = [...this.dataset.trails].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+    for (const trail of trails) this.#items.set(trail.id, this.#createItem(trail));
     this.#list.replaceChildren(...trails.map((t) => this.#items.get(t.id)!.li));
-    this.#applyFilter();
     this.#syncState(this.store.state);
   }
 
@@ -180,11 +145,10 @@ export class Sidebar {
     button.addEventListener('click', () => this.callbacks.onTrailActivate(trail.id));
     button.addEventListener('mouseenter', () => this.store.set({ hoveredTrailId: trail.id }));
     button.addEventListener('mouseleave', () => this.store.set({ hoveredTrailId: null }));
-    return { li: h('li', {}, button), button, searchText: normalizeText(trail.name) };
+    return { li: h('li', {}, button), button };
   }
 
   #bindEvents(): void {
-    this.#search.addEventListener('input', () => this.#applyFilter());
     this.store.subscribe((state, previous) => {
       this.#syncState(state);
       if (state.colorBy !== previous.colorBy) this.#syncColorBy(state.colorBy);
@@ -202,17 +166,6 @@ export class Sidebar {
         this.#renderRoute(state);
       }
     });
-  }
-
-  #applyFilter(): void {
-    const query = normalizeText(this.#search.value);
-    let visible = 0;
-    for (const item of this.#items.values()) {
-      const match = item.searchText.includes(query);
-      item.li.hidden = !match;
-      if (match) visible++;
-    }
-    this.#empty.hidden = visible > 0;
   }
 
   #syncState(state: Readonly<AppState>): void {
@@ -244,7 +197,6 @@ export class Sidebar {
     const focus = h('button', { type: 'button', class: 'button' }, icon(icons.focus), 'Centrer sur la carte');
     focus.addEventListener('click', () => this.callbacks.onTrailFocus(trail.id));
 
-    this.#details.style.setProperty('--trail-color', trail.color);
     this.#details.replaceChildren(
       h(
         'div',
@@ -256,7 +208,7 @@ export class Sidebar {
         'dl',
         { class: 'details__facts' },
         h('div', {}, h('dt', {}, 'Longueur'), h('dd', {}, formatKm(trail.lengthKm))),
-        h('div', {}, h('dt', {}, 'Tronçons'), h('dd', {}, String(trail.partCount))),
+        ...typeLengthFacts(trail.lengthKmByType),
         trail.sources.length > 0 &&
           h(
             'div',
@@ -293,13 +245,8 @@ export class Sidebar {
           'dl',
           { class: 'details__facts' },
           h('div', {}, h('dt', {}, 'Distance'), h('dd', {}, formatKm(route.lengthKm))),
-          ...route.lengthKmByType.map(({ type, lengthKm }) =>
-            h('div', {}, h('dt', {}, lineSample(type), type ?? 'Type inconnu'), h('dd', {}, formatKm(lengthKm))),
-          ),
+          ...typeLengthFacts(route.lengthKmByType),
         ),
-        ...(editingRoute
-          ? [hint('Cliquez sur la carte pour prolonger le trajet. Glissez un repère pour le déplacer, ou le tracé pour ajouter une étape.')]
-          : []),
       ];
     } else {
       const leg = routeLegs.indexOf(null);
@@ -369,6 +316,13 @@ function sourceLink(code: string): HTMLElement {
     source.name,
     icon(icons.external),
     h('span', { class: 'visually-hidden' }, ' (nouvel onglet)'),
+  );
+}
+
+/** One fact per segment type, labeled with the type's line as drawn on the map. */
+function typeLengthFacts(lengthKmByType: LengthByType): HTMLElement[] {
+  return lengthKmByType.map(({ type, lengthKm }) =>
+    h('div', {}, h('dt', {}, lineSample(type), type ?? 'Type inconnu'), h('dd', {}, formatKm(lengthKm))),
   );
 }
 

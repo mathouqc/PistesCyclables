@@ -7,6 +7,5 @@ import focus from '../assets/icons/focus.svg?raw';
 import home from '../assets/icons/home.svg?raw';
 import layers from '../assets/icons/layers.svg?raw';
 import route from '../assets/icons/route.svg?raw';
-import search from '../assets/icons/search.svg?raw';
 
-export const icons = { layers, home, close, focus, search, chevron, bike, route, external };
+export const icons = { layers, home, close, focus, chevron, bike, route, external };

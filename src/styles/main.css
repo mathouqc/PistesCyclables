@@ -214,7 +214,6 @@ select {
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--border);
-  border-left: 5px solid var(--trail-color, var(--accent));
   border-radius: var(--radius);
   background: var(--bg);
   box-shadow: var(--shadow);
@@ -289,16 +288,26 @@ select {
 /* What the colors of the map's lines tell apart: segment types or trails */
 .color-by {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   color: var(--text-muted);
   font-size: 0.85rem;
 }
 
+/* The options are joined into a single control, as wide as the sidebar so it is easy to hit. */
+.color-by__options {
+  display: flex;
+}
+
 .color-by__option {
-  padding: 4px 12px;
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.95rem;
   cursor: pointer;
 }
 
@@ -419,60 +428,6 @@ select {
   }
 }
 
-/* List tools */
-.list-tools {
-  display: flex;
-  gap: 8px;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text-muted);
-}
-
-.search:focus-within {
-  border-color: var(--focus);
-}
-
-.search .icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-.search__input {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text);
-}
-
-.sort {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.sort__select {
-  height: 38px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-}
-
 /* Trail list */
 .trail-list {
   display: flex;
@@ -516,12 +471,6 @@ select {
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.trail-list__empty {
-  margin: 0;
-  color: var(--text-muted);
-  text-align: center;
 }
 
 /* While the map colors the lines by type, the list doesn't show the trails' colors. */

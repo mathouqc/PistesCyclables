@@ -65,7 +65,7 @@ src/
   map/basemaps.ts       Available basemaps
   map/controls.ts       Custom controls (basemap picker, overview, toggle buttons)
   map/maplibreWorker.ts Hooks up the MapLibre worker with Vite
-  ui/Sidebar.ts         Color mode, legend, list, search, sort, trail details and route panel
+  ui/Sidebar.ts         Color mode, legend, list, trail details and route panel
   ui/icons.ts           Icon registry (imports the SVG files below)
   assets/icons/*.svg    UI icons
   styles/main.css
